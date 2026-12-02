@@ -1,5 +1,12 @@
+/**
+ * Academic stage, stream, subject, and interest mappings from Class 10
+ * through 4th-Year B.Tech engineering branches.
+ *
+ * @module data/academicCatalog
+ */
 import { StudentStage } from '../types/careeros';
 
+/** Ordered list of supported student academic stages. */
 export const STAGE_OPTIONS: StudentStage[] = [
   'Class 10 (Stream & Career Discovery)',
   'Class 11–12 / Intermediate (MPC / BiPC / MEC)',
@@ -9,6 +16,7 @@ export const STAGE_OPTIONS: StudentStage[] = [
   'B.Tech 4th Year (Placement & Final Capstone)',
 ];
 
+/** Supported B.Tech engineering branches. */
 export const BTECH_BRANCHES = [
   'Computer Science & Engineering (CSE / AI & DS)',
   'Electronics & Communication Engineering (ECE)',
@@ -17,16 +25,19 @@ export const BTECH_BRANCHES = [
   'Civil Engineering (CE)',
 ] as const;
 
+/** Branch option for Class 10 students. */
 export const CLASS_10_BRANCHES = [
   'General / Foundation (Math, Science, Computers, Social)',
 ] as const;
 
+/** Stream options for Class 11–12 / Intermediate students. */
 export const CLASS_12_BRANCHES = [
   'MPC (Math, Physics, Chemistry)',
   'BiPC (Biology, Physics, Chemistry)',
   'MEC / Commerce',
 ] as const;
 
+/** Returns valid branch/stream choices for the specified student stage. */
 export function getBranchOptionsForStage(stage: StudentStage): string[] {
   if (stage === 'Class 10 (Stream & Career Discovery)') {
     return [...CLASS_10_BRANCHES];
@@ -37,6 +48,7 @@ export function getBranchOptionsForStage(stage: StudentStage): string[] {
   return [...BTECH_BRANCHES];
 }
 
+/** Returns true if the student is in Class 10 or Class 11–12 Intermediate. */
 export function isSchoolStage(stage: StudentStage): boolean {
   return (
     stage === 'Class 10 (Stream & Career Discovery)' ||
@@ -44,6 +56,7 @@ export function isSchoolStage(stage: StudentStage): boolean {
   );
 }
 
+/** Returns true for B.Tech 3rd and 4th year students preparing for internships or placements. */
 export function isSeniorBTechStage(stage: StudentStage): boolean {
   return (
     stage === 'B.Tech 3rd Year' ||
@@ -51,6 +64,7 @@ export function isSeniorBTechStage(stage: StudentStage): boolean {
   );
 }
 
+/** Normalizes legacy persisted stage strings to the closest supported `StudentStage`. */
 export function normalizeLegacyStage(raw: string): StudentStage {
   if ((STAGE_OPTIONS as readonly string[]).includes(raw)) {
     return raw as StudentStage;
@@ -68,6 +82,7 @@ export function normalizeLegacyStage(raw: string): StudentStage {
   return 'B.Tech 1st Year';
 }
 
+/** Returns curated starter subjects and core skills tailored to the student's stage and branch. */
 export function getSubjectsForStageAndBranch(
   stage: StudentStage,
   branch: string,
@@ -196,6 +211,7 @@ export function getSubjectsForStageAndBranch(
   ];
 }
 
+/** Returns branch-specific interest areas for profile selection and recommendations. */
 export function getInterestsForStageAndBranch(
   stage: StudentStage,
   branch: string,

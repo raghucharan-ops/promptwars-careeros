@@ -1,5 +1,12 @@
+/**
+ * Career path blueprints spanning Class 10, Class 11–12 Intermediate streams
+ * (MPC, BiPC, MEC), and core B.Tech branches (ECE, EEE, Mechanical, Civil).
+ *
+ * @module data/branchPathBlueprints
+ */
 import { PathBlueprint } from '../types/careeros';
 
+/** Non-CSE academic stage and engineering branch path blueprints. */
 export const BRANCH_PATH_BLUEPRINTS: PathBlueprint[] = [
   // ================= CLASS 10 =================
   {

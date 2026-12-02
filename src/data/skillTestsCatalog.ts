@@ -1,5 +1,12 @@
+/**
+ * Curated study resource lookup tables and interactive 3-question Skill Readiness
+ * Tests covering programming, hardware/core engineering, school math, and commerce.
+ *
+ * @module data/skillTestsCatalog
+ */
 import { SkillTest, StudyResource } from '../types/careeros';
 
+/** Study resource bundles indexed by skill tag for Sprint & Proof Studio tasks. */
 export const SKILL_RESOURCES_BY_TAG: Record<string, StudyResource[]> = {
   JavaScript: [
     {
@@ -519,6 +526,7 @@ export const SKILL_RESOURCES_BY_TAG: Record<string, StudyResource[]> = {
   ],
 };
 
+/** Resolves curated study resources matching a checklist item's skill tag or branch domain. */
 export function getResourcesForSkillTag(skillTag: string): StudyResource[] {
   if (SKILL_RESOURCES_BY_TAG[skillTag]) {
     return SKILL_RESOURCES_BY_TAG[skillTag];
@@ -562,6 +570,7 @@ export function getResourcesForSkillTag(skillTag: string): StudyResource[] {
   return SKILL_RESOURCES_BY_TAG['Python Intro'];
 }
 
+/** Catalog of interactive 3-question Skill Readiness Tests across all supported branches. */
 export const SKILL_TESTS_CATALOG: SkillTest[] = [
   {
     id: 'test-js',
@@ -1229,6 +1238,7 @@ export const SKILL_TESTS_CATALOG: SkillTest[] = [
   },
 ];
 
+/** Selects relevant 3-question Skill Readiness Tests matching a locked career path's required skills. */
 export function getSkillTestsForPath(requiredSkills: string[]): SkillTest[] {
   const normReq = requiredSkills.map((s) => s.toLowerCase());
   const matched = SKILL_TESTS_CATALOG.filter((test) =>

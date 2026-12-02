@@ -1,3 +1,9 @@
+/**
+ * Interactive 7-question Career Interest & Aptitude Quiz engine that maps
+ * student preferences across stage/branch candidate paths and recommends pacing.
+ *
+ * @module engine/interestQuizEngine
+ */
 import {
   getInterestsForStageAndBranch,
 } from '../data/academicCatalog';
@@ -7,6 +13,7 @@ import {
   StudentProfile,
 } from '../types/careeros';
 
+/** Single selectable option within an Interest Quiz question. */
 export interface InterestQuizOption {
   id: string;
   label: string;
@@ -16,12 +23,14 @@ export interface InterestQuizOption {
   paceTag?: RiskPacePreference;
 }
 
+/** Structured multiple-choice prompt used by the Interest Quiz modal. */
 export interface InterestQuizQuestion {
   id: string;
   prompt: string;
   options: InterestQuizOption[];
 }
 
+/** Curated 7-question quiz spanning problem style, tooling, cadence, and 12-month goals. */
 export const INTEREST_QUIZ_QUESTIONS: InterestQuizQuestion[] = [
   {
     id: 'iq-1',
@@ -244,6 +253,7 @@ export const INTEREST_QUIZ_QUESTIONS: InterestQuizQuestion[] = [
   },
 ];
 
+/** Ranked path entry produced by scoring quiz answers. */
 export interface QuizPathMatch {
   pathId: string;
   title: string;
@@ -251,6 +261,7 @@ export interface QuizPathMatch {
   matchedReasons: string[];
 }
 
+/** Aggregate Interest Quiz evaluation containing top match, pace, and profile recommendations. */
 export interface InterestQuizResult {
   topPath: QuizPathMatch;
   rankedPaths: QuizPathMatch[];
@@ -260,6 +271,9 @@ export interface InterestQuizResult {
   summary: string;
 }
 
+/**
+ * Scores a student's quiz responses against candidate paths for their academic stage and branch.
+ */
 export function scoreInterestQuiz(
   answers: Record<string, string>,
   profile: StudentProfile,

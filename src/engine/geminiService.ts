@@ -1,3 +1,9 @@
+/**
+ * Client-side Gemini 2.5 Flash service for enriching career paths and running
+ * state-aware AI Career Agent conversations when the user supplies an API key.
+ *
+ * @module engine/geminiService
+ */
 import { detectAgentIntent, rankOpportunities } from './localReasoning';
 import {
   AgentIntentMode,
@@ -11,8 +17,10 @@ import {
 const GEMINI_API_BASE =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
+/** LocalStorage key holding the user's optional Gemini API key. */
 export const GEMINI_KEY_STORAGE = 'careeros_gemini_api_key';
 
+/** Retrieves the persisted Gemini API key from browser localStorage, or an empty string. */
 export function getSavedGeminiKey(): string {
   try {
     return localStorage.getItem(GEMINI_KEY_STORAGE) ?? '';
@@ -21,6 +29,7 @@ export function getSavedGeminiKey(): string {
   }
 }
 
+/** Saves or clears the user's optional Gemini API key in browser localStorage. */
 export function saveGeminiKey(key: string): void {
   try {
     const trimmed = key.trim();
@@ -77,6 +86,10 @@ interface EnrichedPathSnippet {
   projectPitches: Array<{ projectId: string; pitchBlurb: string }>;
 }
 
+/**
+ * Enriches locally generated career path recommendations using Gemini 2.5 Flash
+ * while preserving underlying roadmap structure and project schemas.
+ */
 export async function enrichCareerPathsWithGemini(
   apiKey: string,
   profile: StudentProfile,
@@ -148,6 +161,10 @@ export async function enrichCareerPathsWithGemini(
   });
 }
 
+/**
+ * Queries Gemini 2.5 Flash for dynamic AI Career Agent coaching using the
+ * live student state snapshot, active intent mode, and full conversation history.
+ */
 export async function askGeminiCareerAgent(
   apiKey: string,
   userPrompt: string,

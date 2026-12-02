@@ -1,60 +1,71 @@
 # CareerSort — AI Career Sorting & Proof-of-Work System
 
-Built for the **PromptWars × InTheLoop** challenge using **React, TypeScript, Vite, Tailwind CSS, and Lucide Icons**.
+Built for the **PromptWars × InTheLoop** challenge using **React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, and Vitest**.
 
 ---
 
-## 1. The Problem
+## 1. Overview
 
-Students early in college or switching streams rarely fail from lack of motivation—they fail from **career confusion**:
-- Hopping between disconnected tutorials without locking one realistic path.
-- Chasing trendy buzzwords that misfire under real constraints like 8–12 hrs/week alongside college exams.
-- Collecting passive notes instead of **Proof-of-Work** projects and verified skills.
-- Spamming internship and hackathon forms blindly without knowing what to polish first.
+Students from Class 10 through 4th-Year B.Tech rarely fall behind from lack of ambition—they stall from **career confusion**: hopping between tutorials without locking one realistic path, ignoring weekly time constraints around college/board exams, and applying without verified skills or finished projects.
 
-**CareerSort** solves this by guiding a student end-to-end across **Command Dashboard, Clarity & Roadmap, Sprint & Proof Studio, Opportunity Radar**, and a persistent **AI Career Agent** synced to one live student state.
+**CareerSort** guides every student from initial path discovery (`0% Ready` baseline or the optional `"Try 1st-Year CSE Demo Student"` preset) to measurable **Proof-of-Work** across five synchronized workspace modules backed by browser `localStorage` and a persistent **AI Career Agent**.
 
 ---
 
-## 2. How CareerSort Modules Connect Through the AI Career Agent
+## 2. Features
 
-All views share one synchronized state persisted in browser `localStorage`, with smart previous-view back navigation (`← Back to [Previous Screen]` + `⌂ Dashboard`):
-
-1. **Command Dashboard (Live 4K Constellation Hub)**
-   - Deep Midnight Obsidian & Electric Cyan/Blue canvas with a live 60fps HTML5 `<canvas>` revolving 3D star/data particle constellation (`LiveParticleWallpaper`).
-   - Live telemetry hero displaying the student's active path, Readiness % bar, verified Skill Test score, dynamic motivational line, `"Start / Continue Sprint"` CTA, and `"Next Best Move"` callout above a `2×2` module grid.
-
+1. **Command Dashboard (`Live 4K Constellation Hub`)**
+   - Deep Midnight Obsidian & Electric Cyan canvas with a 60fps HTML5 `<canvas>` orbital particle wallpaper (`LiveParticleWallpaper`), Readiness % telemetry bar, motivational coaching prompt, and a `2×2` module launcher.
 2. **Clarity & Roadmap (`Sapphire & Sky Blue Theme`)**
-   - Captures stage/year, branch/stream, interests, strengths, current skills, weekly hours, and learning pace (with a one-click **"Try 1st-Year CSE Demo Student"** preset plus full manual editing).
-   - Generates **3 personalized career paths** with Fit Score, **Why It Fits**, and a **12-Month Reality Check** explaining why a trendy alternative might slow them down.
-   - Locking one path builds a **4-step milestone roadmap** scaled to the student's weekly hours.
-
+   - Supports **Class 10**, **Class 11–12 Intermediate (MPC, BiPC, MEC)**, and **B.Tech 1st–4th Year (CSE, ECE, EEE, Mechanical, Civil)**.
+   - Includes an interactive **7-Question Career Interest & Aptitude Quiz**, top-3 scored paths with **12-Month Reality Checks**, and a **4-step milestone roadmap** scaled to the student's weekly free hours.
 3. **Sprint & Proof Studio (`Emerald & Teal Theme`)**
-   - Shows **Skills to Learn Next** vs **Skills You Already Have**, an interactive weekly checklist with **2–3 curated study resources** per week (`Official Docs`, `Interactive Lab`, `Practice Track`, `Reference Guide`), and **2 portfolio mini-projects** with copyable summaries.
-   - Includes **Skill Tests & Practice**: interactive 3-question skill readiness checks with instant explanations and a **"Verify Skill & Boost Readiness"** action that raises Career Readiness %.
-
+   - Splits **Skills to Learn Next** vs. **Skills You Already Have**, pairs weekly sprint tasks with curated Study Resources (`Official Docs`, `Interactive Lab`, `Practice Track`, `Reference Guide`), tracks **2 guided portfolio mini-projects**, and includes **3-question Skill Readiness Tests** that boost Readiness %.
 4. **Opportunity Radar (`Royal Violet & Indigo Theme`)**
-   - Curates **hackathons, beginner internships, fellowships, and skill challenges** ranked against the student's locked path, readiness %, and finished projects.
-   - Displays **Match %**, timeline, **Why Apply Now**, **What to Polish Before Applying**, and **"Prep Application Strategy with AI Agent"**.
-
+   - Ranks hackathons, fellowships, internships, and challenges tailored to the student's stage, branch, readiness %, and shipped projects—plus one-click **"Prep Application Strategy with AI Agent"**.
 5. **AI Career Agent (`Warm Amber & Coral-Orange Theme`)**
-   - Always aware of the student's profile, locked path, verified tests, completed tasks, and readiness %.
-   - Surfaces **Next Best Move** bottleneck alerts, one-click quick actions (*"Audit my current readiness"*, *"Give me a 7-day focus plan"*, *"Turn my progress into a project pitch"*), and freeform coaching chat.
+   - Synced to live student state with quick-action modes (**Weekly Action Plan**, **Opportunity Radar & Alerts**, **Progress & Ecosystem Sync**, **Career & Identity Coach**), multi-turn local fallback reasoning, optional **Gemini 2.5 Flash** enrichment (`localStorage`-only client key), and **Human-in-the-Loop** confirmation buttons.
 
 ---
 
-## 3. How Google Antigravity & Gemini Are Used
+## 3. Tech Stack
 
-- **Built & verified in Google Antigravity** with strict TypeScript checks, clean modular architecture (`src/engine/`, `src/components/`, `src/data/`), and zero committed secrets or heavy media.
-- **Optional Gemini API (`gemini-2.5-flash`) Integration**:
-  - Click **"Gemini API Key"** in the top bar to optionally paste a Google AI Studio key.
-  - The key is saved **only in browser `localStorage`** and never committed to git or hardcoded in source.
-  - When provided, CareerSort calls `gemini-2.5-flash` directly from the client to enrich path reasoning, reality checks, project summaries, and live state-aware Agent coaching.
-  - When omitted (or offline), CareerSort runs an **instant, deterministic local reasoning engine** so every feature works seamlessly out of the box.
+- **Frontend:** React 19, TypeScript 7 (`strict: true`), Tailwind CSS v4 (`@tailwindcss/vite`), Lucide React
+- **Build & Bundling:** Vite 8 (lazy code-split module views)
+- **AI Reasoning:** Deterministic TypeScript local engine (`src/engine/localReasoning.ts`, `src/engine/interestQuizEngine.ts`) + optional Gemini 2.5 Flash REST client (`src/engine/geminiService.ts`)
+- **Testing & CI:** Vitest 5, `@vitest/coverage-v8`, React Testing Library, `@testing-library/jest-dom`, `jsdom`, and GitHub Actions (`.github/workflows/ci.yml`)
 
 ---
 
-## 4. Local Setup Instructions
+## 4. Architecture
+
+```text
+src/
+├── types/
+│   └── careeros.ts              # Core domain types, Agent intents & HITL action models
+├── data/
+│   ├── academicCatalog.ts       # Stages, streams, branch subjects & branch interests
+│   ├── branchPathBlueprints.ts  # Class 10, Inter (MPC/BiPC/MEC) & ECE/EEE/ME/CE blueprints
+│   ├── careerCatalog.ts         # CSE blueprints, presets & Opportunity Radar templates
+│   └── skillTestsCatalog.ts     # Curated Study Resources & 3-question Skill Tests
+├── engine/
+│   ├── localReasoning.ts        # Path scoring, Readiness %, Radar ranking, Agent fallbacks
+│   ├── interestQuizEngine.ts    # 7-question Career Interest Quiz scoring engine
+│   └── geminiService.ts         # Optional Gemini 2.5 Flash client (key in localStorage only)
+├── components/
+│   ├── DashboardView.tsx        # Telemetry hero + 2x2 module cards
+│   ├── ClarityRoadmapView.tsx   # Profile controls, Reality Checks & 4-step roadmap
+│   ├── SprintProofStudioView.tsx# Weekly checklist, resources, Skill Tests & mini-projects
+│   ├── OpportunityRadarView.tsx # Ranked opportunities & AI prep triggers
+│   ├── AgentView.tsx            # AI Career Agent chat, quick actions & HITL controls
+│   └── ...                      # TopBar, SubViewNavBar, Modals, LiveParticleWallpaper
+├── __tests__/                   # Vitest unit & App integration tests
+└── App.tsx                      # Unified state store, localStorage persistence & routing
+```
+
+---
+
+## 5. Local Setup
 
 ```bash
 # 1. Install dependencies
@@ -63,9 +74,44 @@ npm install
 # 2. Start local development server
 npm run dev
 
-# 3. Type-check and build production bundle
+# 3. Run strict TypeScript check
 npm run typecheck
+
+# 4. Build production bundle (runs tsc --noEmit && vite build)
 npm run build
 ```
 
-> **Note:** `node_modules/` and `dist/` are excluded via `.gitignore`.
+> **API Key Safety:** No Gemini API keys or secrets are hardcoded in source. Passing a Google AI Studio key via **"Gemini API Key"** in the top bar saves it solely in browser `localStorage` under `careeros_gemini_api_key`.
+
+---
+
+## 6. Running Tests
+
+CareerSort uses **Vitest**, **React Testing Library**, **jest-dom**, and **jsdom** (`src/__tests__/`):
+
+```bash
+# Run the complete unit & integration test suite
+npm test
+
+# Run tests with V8 coverage report
+npm run test:coverage
+```
+
+### Test Suites & Coverage Summary (`4 test files`, `16 tests`, 100% passing)
+- `src/__tests__/interestQuizEngine.test.ts` — 7-question quiz scoring, stage/branch sorting (Class 10, Intermediate, B.Tech CSE/ECE/EEE/ME/CE), pace alignment, and edge cases (**100%** engine coverage).
+- `src/__tests__/localReasoningEngine.test.ts` — 0%-start dynamic readiness scoring, weekly hours adaptation, subject/opportunity stage-branch filtering, intent detection, multi-turn AI agent fallbacks, and Human-in-the-Loop actions.
+- `src/__tests__/careerCatalog.test.ts` — Data integrity validation across all path blueprints, roadmaps, study resources, opportunities, and skill tests (**100%** catalog coverage).
+- `src/__tests__/App.test.tsx` — End-to-end smoke rendering, 1st-Year CSE Demo preset switching, navigation across all core modules, and AI Career Agent quick actions.
+
+> **Latest V8 Coverage Summary:** **64.83%** Stmts | **56.16%** Branch | **58.18%** Funcs | **65.9%** Lines across engines, catalogs, and `src/App.tsx` (`100%` line/branch coverage on `interestQuizEngine.ts`, `careerCatalog.ts`, and `branchPathBlueprints.ts`).
+
+---
+
+## 7. Deployment
+
+CareerSort compiles to a purely static single-page bundle (`dist/`) with zero backend runtime requirements:
+
+1. Run `npm ci && npm run typecheck && npm test && npm run build`.
+2. Deploy the generated `dist/` directory to **Vercel**, **Netlify**, **Cloudflare Pages**, **Firebase Hosting**, or **GitHub Pages** (pushing to `main` also triggers `.github/workflows/ci.yml` to verify type-checking, tests, and production builds automatically).
+
+> **Note:** `node_modules/`, `dist/`, and `coverage/` are excluded via `.gitignore`.

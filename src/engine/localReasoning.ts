@@ -1,3 +1,10 @@
+/**
+ * Deterministic local reasoning engine for generating personalized career paths,
+ * weighted Career Readiness % metrics, opportunity rankings, proactive alerts,
+ * and dynamic stateful AI Career Agent fallback replies.
+ *
+ * @module engine/localReasoning
+ */
 import {
   isSchoolStage,
   isSeniorBTechStage,
@@ -106,6 +113,10 @@ function scoreBlueprint(bp: PathBlueprint, profile: StudentProfile): {
   };
 }
 
+/**
+ * Generates and ranks the top 3 personalized career paths for a student's stage,
+ * branch, interests, strengths, known skills, and weekly hour budget.
+ */
 export function generateLocalCareerPaths(profile: StudentProfile): CareerPathOption[] {
   const group = resolveTargetGroup(profile);
   const groupMatches = PATH_BLUEPRINTS.filter((bp) => bp.targetGroup === group);
@@ -219,6 +230,10 @@ export function generateLocalCareerPaths(profile: StudentProfile): CareerPathOpt
   });
 }
 
+/**
+ * Computes the student's weighted Career Readiness score (0–100%) across skills,
+ * verified tests, sprint tasks, roadmap deliverables, and shipped projects.
+ */
 export function computeReadiness(
   profile: StudentProfile,
   lockedPath: CareerPathOption | null,
@@ -337,6 +352,10 @@ export function computeReadiness(
   };
 }
 
+/**
+ * Filters and scores hackathons, internships, fellowships, and skill challenges
+ * against the student's stage, branch, locked path, readiness, and proof projects.
+ */
 export function rankOpportunities(
   profile: StudentProfile,
   lockedPath: CareerPathOption | null,
@@ -439,6 +458,10 @@ export function rankOpportunities(
   }).sort((a, b) => b.matchScore - a.matchScore);
 }
 
+/**
+ * Detects pacing warnings, low-proof bottlenecks, and ready-to-apply opportunities
+ * from the student's live CareerSort state.
+ */
 export function detectProactiveAlerts(
   profile: StudentProfile,
   lockedPath: CareerPathOption | null,
@@ -594,6 +617,10 @@ function buildInterviewQuestions(
   ];
 }
 
+/**
+ * Classifies a student's chat prompt or explicit button trigger into one of the
+ * five AI Career Agent intent modes.
+ */
 export function detectAgentIntent(
   userPrompt: string,
   explicitIntent?: AgentIntentMode,
@@ -664,6 +691,10 @@ export function detectAgentIntent(
   return 'general';
 }
 
+/**
+ * Generates contextual Human-in-the-Loop confirmation and navigation actions
+ * paired with an AI Career Agent response.
+ */
 export function buildAgentSuggestedActions(
   userPrompt: string,
   state: CareerOSState,
@@ -846,6 +877,10 @@ export function buildAgentSuggestedActions(
   return actions.slice(0, 3);
 }
 
+/**
+ * Produces dynamic, multi-turn AI Career Agent coaching when offline or without
+ * a configured Gemini API key, adapting to live state and conversation history.
+ */
 export function generateLocalAgentReply(
   userPrompt: string,
   state: CareerOSState,

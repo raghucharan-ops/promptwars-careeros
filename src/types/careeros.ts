@@ -1,3 +1,11 @@
+/**
+ * Core domain types for CareerSort's student profile, career blueprints,
+ * sprint proof tracking, opportunity matching, and AI Career Agent state.
+ *
+ * @module types/careeros
+ */
+
+/** Supported academic year or stage across school and engineering programs. */
 export type StudentStage =
   | 'Class 10 (Stream & Career Discovery)'
   | 'Class 11–12 / Intermediate (MPC / BiPC / MEC)'
@@ -6,13 +14,16 @@ export type StudentStage =
   | 'B.Tech 3rd Year'
   | 'B.Tech 4th Year (Placement & Final Capstone)';
 
+/** Student's preferred weekly pacing and exploration style. */
 export type RiskPacePreference =
   | 'Steady & Foundational'
   | 'Balanced Growth'
   | 'Fast-Track & High-Risk';
 
+/** Active top-level workspace view identifier. */
 export type ActiveView = 'dashboard' | 'clarity' | 'studio' | 'radar' | 'agent';
 
+/** Student profile captured in Clarity & Roadmap and synced across all views. */
 export interface StudentProfile {
   name: string;
   stage: StudentStage;
@@ -25,6 +36,7 @@ export interface StudentProfile {
   goalNote: string;
 }
 
+/** Single milestone phase within a 4-step career roadmap. */
 export interface RoadmapPhase {
   phaseNumber: 1 | 2 | 3 | 4;
   title: string;
@@ -33,6 +45,7 @@ export interface RoadmapPhase {
   deliverables: string[];
 }
 
+/** Curated learning guide linked to a weekly checklist skill tag. */
 export interface StudyResource {
   id: string;
   title: string;
@@ -44,6 +57,7 @@ export interface StudyResource {
   summary: string;
 }
 
+/** Actionable weekly learning task inside Sprint & Proof Studio. */
 export interface ChecklistItem {
   id: string;
   title: string;
@@ -55,6 +69,7 @@ export interface ChecklistItem {
   resources: StudyResource[];
 }
 
+/** Single multiple-choice question inside a 3-question skill check. */
 export interface SkillQuizQuestion {
   id: string;
   question: string;
@@ -63,6 +78,7 @@ export interface SkillQuizQuestion {
   explanation: string;
 }
 
+/** Short interactive skill verification test inside Sprint & Proof Studio. */
 export interface SkillTest {
   id: string;
   skillTag: string;
@@ -72,6 +88,7 @@ export interface SkillTest {
   questions: SkillQuizQuestion[];
 }
 
+/** Persisted score record when a student verifies a Skill Test. */
 export interface VerifiedTestRecord {
   testId: string;
   skillTag: string;
@@ -80,6 +97,7 @@ export interface VerifiedTestRecord {
   verifiedAt: string;
 }
 
+/** Guided proof-of-work mini-project with step tracking and pitch summary. */
 export interface MiniProject {
   id: string;
   title: string;
@@ -91,6 +109,7 @@ export interface MiniProject {
   pitchBlurb: string;
 }
 
+/** Personalized career path recommendation with roadmap, reality check, and sprints. */
 export interface CareerPathOption {
   id: string;
   title: string;
@@ -106,8 +125,10 @@ export interface CareerPathOption {
   source: 'local' | 'gemini';
 }
 
+/** Category of external student opportunity surfaced in Opportunity Radar. */
 export type OpportunityType = 'Hackathon' | 'Internship' | 'Fellowship' | 'Skill Challenge';
 
+/** Catalog template describing an opportunity before live readiness scoring. */
 export interface OpportunityTemplate {
   id: string;
   title: string;
@@ -125,6 +146,7 @@ export interface OpportunityTemplate {
   requiresProjectProof: boolean;
 }
 
+/** Opportunity enriched with live student match %, readiness tier, and prep actions. */
 export interface RankedOpportunity extends OpportunityTemplate {
   matchScore: number;
   readinessStatus: 'Ready Now' | 'Stretch — Polish First' | 'Build Foundation First';
@@ -132,6 +154,7 @@ export interface RankedOpportunity extends OpportunityTemplate {
   whatToPolish: string;
 }
 
+/** Weighted breakdown of student Career Readiness (0–100%). */
 export interface ReadinessBreakdown {
   total: number;
   skillsMatchScore: number; // out of 30
@@ -144,6 +167,7 @@ export interface ReadinessBreakdown {
   verifiedTestScoreAvg: number;
 }
 
+/** Proactive bottleneck or pacing alert surfaced on the Dashboard and AI Agent rail. */
 export interface ProactiveAlert {
   id: string;
   severity: 'warning' | 'opportunity' | 'nudge';
@@ -154,6 +178,7 @@ export interface ProactiveAlert {
   suggestedPrompt?: string;
 }
 
+/** High-level coaching mode used by the AI Career Agent. */
 export type AgentIntentMode =
   | 'weekly-plan'
   | 'opportunity-alerts'
@@ -161,6 +186,7 @@ export type AgentIntentMode =
   | 'career-coach'
   | 'general';
 
+/** Human-in-the-loop action button attached to an AI Career Agent reply. */
 export type AgentActionButton =
   | {
       id: string;
@@ -194,6 +220,7 @@ export type AgentActionButton =
       intentMode?: AgentIntentMode;
     };
 
+/** Single chat message in the persistent AI Career Agent conversation. */
 export interface AgentMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -204,6 +231,7 @@ export interface AgentMessage {
   actions?: AgentActionButton[];
 }
 
+/** Static blueprint definition expanded into personalized paths by the local engine. */
 export interface PathBlueprint {
   id: string;
   title: string;
@@ -253,6 +281,7 @@ export interface PathBlueprint {
   }[];
 }
 
+/** Complete persisted application state for CareerSort. */
 export interface CareerOSState {
   profile: StudentProfile;
   paths: CareerPathOption[];

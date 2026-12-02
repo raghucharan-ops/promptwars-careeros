@@ -1,9 +1,16 @@
+/**
+ * Master catalog of default student presets, CSE/IT path blueprints, combined
+ * stage/branch blueprints, and curated opportunity templates.
+ *
+ * @module data/careerCatalog
+ */
 import { OpportunityTemplate, PathBlueprint, StudentProfile } from '../types/careeros';
 import { STAGE_OPTIONS } from './academicCatalog';
 import { BRANCH_PATH_BLUEPRINTS } from './branchPathBlueprints';
 
 export { STAGE_OPTIONS };
 
+/** Populated 1st-Year CSE demo student preset for quick exploration. */
 export const FIRST_YEAR_CSE_PRESET: StudentProfile = {
   name: 'Aarav Sharma',
   stage: 'B.Tech 1st Year',
@@ -16,6 +23,7 @@ export const FIRST_YEAR_CSE_PRESET: StudentProfile = {
   goalNote: 'Want to avoid random tutorial hopping and ship 2 real projects before 2nd year internships.',
 };
 
+/** Clean zero-progress default student profile used on fresh load or reset. */
 export const INITIAL_BLANK_PROFILE: StudentProfile = {
   name: 'New Student',
   stage: 'B.Tech 1st Year',
@@ -28,12 +36,14 @@ export const INITIAL_BLANK_PROFILE: StudentProfile = {
   goalNote: '',
 };
 
+/** Supported learning cadence options shown in student profile controls. */
 export const RISK_OPTIONS = [
   'Steady & Foundational',
   'Balanced Growth',
   'Fast-Track & High-Risk',
 ] as const;
 
+/** Default suggested interests for general/CSE profile editing. */
 export const SUGGESTED_INTERESTS = [
   'Web Apps & Product UI',
   'AI / LLMs',
@@ -47,6 +57,7 @@ export const SUGGESTED_INTERESTS = [
   'Open Source',
 ];
 
+/** Default suggested personal strengths shown during onboarding. */
 export const SUGGESTED_STRENGTHS = [
   'Fast Self-Learner',
   'Logical Problem Solving',
@@ -58,6 +69,7 @@ export const SUGGESTED_STRENGTHS = [
   'Communication & Writing',
 ];
 
+/** Default suggested technical starter skills shown in the skill picker. */
 export const SUGGESTED_SKILLS = [
   'C / C++ Basics',
   'Python Intro',
@@ -911,11 +923,13 @@ const CSE_PATH_BLUEPRINTS: PathBlueprint[] = [
   },
 ];
 
+/** Complete merged list of career path blueprints across all stages and branches. */
 export const PATH_BLUEPRINTS: PathBlueprint[] = [
   ...CSE_PATH_BLUEPRINTS,
   ...BRANCH_PATH_BLUEPRINTS,
 ];
 
+/** Curated hackathons, internships, fellowships, and skill challenges for Opportunity Radar. */
 export const OPPORTUNITY_TEMPLATES: OpportunityTemplate[] = [
   {
     id: 'opp-inspire-stem',
