@@ -50,6 +50,7 @@ interface ClarityRoadmapViewProps {
   onDownloadPaperPdf: () => Promise<void> | void;
   onOpenFullProfileModal: () => void;
   onOpenInterestQuiz: () => void;
+  onEditProfile?: () => void;
   onLockPath: (pathId: string) => void;
   onUnlockPath: () => void;
   onToggleDeliverable: (key: string) => void;
@@ -74,6 +75,7 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
   onDownloadPaperPdf,
   onOpenFullProfileModal,
   onOpenInterestQuiz,
+  onEditProfile,
   onLockPath,
   onUnlockPath,
   onToggleDeliverable,
@@ -147,10 +149,11 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
       <div className="no-print print:hidden space-y-6">
         <SubViewNavBar
           previousView={previousView}
-          badgeLabel="Clarity & Roadmap • Sapphire"
+          badgeLabel="Block 1 • Discover Your Career"
           badgeClassName="border-sky-400/35 bg-sky-500/15 text-sky-200"
           onGoBack={onGoBack}
           onGoDashboard={onBackToDashboard}
+          onEditProfile={onEditProfile}
         />
 
         <InstantDemoBar
@@ -159,7 +162,7 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
         />
 
         {/* 1. Quick Diagnostic Intake */}
-      <section className="rounded-2xl border border-sky-400/30 border-t-2 border-t-blue-500 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+      <section className="rounded-2xl border border-sky-400/30 border-t-2 border-t-blue-500 bg-[#070c18]/72 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-sky-400/20 pb-4">
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
@@ -391,7 +394,7 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
             return (
               <article
                 key={path.id}
-                className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 ${
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-[#070c18]/70 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px] transition-all duration-200 hover:-translate-y-0.5 ${
                   isLocked
                     ? 'border-emerald-400/60 border-t-2 border-t-emerald-400'
                     : 'border-sky-400/20 border-t-2 border-t-blue-500 hover:border-sky-400/40'
@@ -418,7 +421,7 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
                       </button>
                       {path.source === 'gemini' && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
-                          <Sparkles className="h-3 w-3" /> Gemini 2.5
+                          <Sparkles className="h-3 w-3" /> Gemini 3.8
                         </span>
                       )}
                       <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-300">
@@ -526,7 +529,7 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
       />
 
       {/* 3. 4-Step Milestone Roadmap */}
-      <section className="rounded-2xl border border-sky-400/20 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+      <section className="rounded-2xl border border-sky-400/20 bg-[#070c18]/72 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
         {lockedPath ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-400/15 pb-4">

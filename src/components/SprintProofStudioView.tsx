@@ -51,6 +51,7 @@ interface SprintProofStudioViewProps {
   previousView: ActiveView;
   onGoBack: () => void;
   onBackToDashboard: () => void;
+  onEditProfile?: () => void;
 }
 
 export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
@@ -73,6 +74,7 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
   previousView,
   onGoBack,
   onBackToDashboard,
+  onEditProfile,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedResourcesId, setExpandedResourcesId] = useState<string | null>(
@@ -101,12 +103,13 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
       <div className="space-y-6">
         <SubViewNavBar
           previousView={previousView}
-          badgeLabel="Sprint & Proof Studio • Emerald"
+          badgeLabel="Block 3 • Learn & Upskill"
           badgeClassName="border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
           onGoBack={onGoBack}
           onGoDashboard={onBackToDashboard}
+          onEditProfile={onEditProfile}
         />
-        <div className="rounded-2xl border border-emerald-400/30 bg-slate-900/75 p-10 text-center shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+        <div className="rounded-2xl border border-emerald-400/30 bg-[#070c18]/72 p-10 text-center shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
             <Lock className="h-6 w-6" />
           </div>
@@ -154,14 +157,15 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
     <div className="space-y-6">
       <SubViewNavBar
         previousView={previousView}
-        badgeLabel="Sprint & Proof Studio • Emerald"
+        badgeLabel="Block 3 • Learn & Upskill"
         badgeClassName="border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
         onGoBack={onGoBack}
         onGoDashboard={onBackToDashboard}
+        onEditProfile={onEditProfile}
       />
 
       {/* Top Readiness & Skill Gap Card */}
-      <section className="rounded-2xl border border-emerald-400/30 border-t-2 border-t-emerald-500 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+      <section className="rounded-2xl border border-emerald-400/30 border-t-2 border-t-emerald-500 bg-[#070c18]/72 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-3 lg:col-span-5">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -296,7 +300,7 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
       ) : (
         <div className="grid gap-6 xl:grid-cols-12">
           {/* Left: Weekly Learning Checklist + Curated Study Resources */}
-          <section className="min-w-0 rounded-2xl border border-emerald-400/25 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl xl:col-span-5">
+          <section className="min-w-0 rounded-2xl border border-emerald-400/25 bg-[#070c18]/70 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px] xl:col-span-5">
             <div className="flex items-start justify-between gap-2 border-b border-sky-400/15 pb-4">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -446,7 +450,7 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
 
           {/* Right: 2 Tailored Mini-Projects & Proof-of-Work Cards */}
           <section className="min-w-0 space-y-5 xl:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/25 bg-slate-900/75 p-5 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/25 bg-[#070c18]/70 p-5 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
                   <Hammer className="h-4 w-4" />
@@ -478,7 +482,7 @@ export const SprintProofStudioView: React.FC<SprintProofStudioViewProps> = ({
               return (
                 <article
                   key={project.id}
-                  className={`min-w-0 rounded-2xl border bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 ${
+                  className={`min-w-0 rounded-2xl border bg-[#070c18]/70 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px] transition-all duration-200 hover:-translate-y-0.5 ${
                     isShipped
                       ? 'border-emerald-400/60 border-t-2 border-t-emerald-400'
                       : 'border-sky-400/20 border-t-2 border-t-emerald-500'

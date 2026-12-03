@@ -18,7 +18,7 @@ export const InstantDemoBar: React.FC<InstantDemoBarProps> = ({
   return (
     <section
       aria-label="Try Instant Demo Profile"
-      className="no-print print:hidden rounded-2xl border border-cyan-400/25 bg-slate-900/75 px-5 py-3.5 shadow-[0_8px_32px_rgba(2,6,23,0.55)] backdrop-blur-xl"
+      className="no-print print:hidden rounded-2xl border border-cyan-400/25 bg-[#070c18]/70 px-5 py-3.5 shadow-[0_8px_32px_rgba(2,6,23,0.55)] backdrop-blur-[10px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">

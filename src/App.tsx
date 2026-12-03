@@ -1,8 +1,17 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { DashboardView } from './components/DashboardView';
 import { CareerInterestQuizModal } from './components/CareerInterestQuizModal';
-import { LiveParticleWallpaper } from './components/LiveParticleWallpaper';
+import { LandingView } from './components/LandingView';
+import {
+  COSMIC_MOTION_STORAGE_KEY,
+  CosmicBackdrop,
+  CosmicMotionLevel,
+  getInitialMotionLevel,
+  getNextMotionLevel,
+  resolveCosmicBackdropMode,
+} from './components/CosmicBackdrop';
 import { GeminiKeyModal, ProfileEditorModal } from './components/Modals';
+import { ProfileIntakeView } from './components/ProfileIntakeView';
 import { InterestQuizResult } from './engine/interestQuizEngine';
 import { PersistentCoPilotBar } from './components/PersistentCoPilotBar';
 import { StudioTab } from './components/SprintProofStudioView';
@@ -11,15 +20,27 @@ import { TopBar } from './components/TopBar';
 const ClarityRoadmapView = lazy(() =>
   import('./components/ClarityRoadmapView').then((m) => ({ default: m.ClarityRoadmapView })),
 );
+const RoadmapWorkspaceView = lazy(() =>
+  import('./components/RoadmapWorkspaceView').then((m) => ({ default: m.RoadmapWorkspaceView })),
+);
 const SprintProofStudioView = lazy(() =>
   import('./components/SprintProofStudioView').then((m) => ({
     default: m.SprintProofStudioView,
   })),
 );
+const ShowcaseWorkspaceView = lazy(() =>
+  import('./components/ShowcaseWorkspaceView').then((m) => ({ default: m.ShowcaseWorkspaceView })),
+);
 const OpportunityRadarView = lazy(() =>
   import('./components/OpportunityRadarView').then((m) => ({
     default: m.OpportunityRadarView,
   })),
+);
+const IdentityWorkspaceView = lazy(() =>
+  import('./components/IdentityWorkspaceView').then((m) => ({ default: m.IdentityWorkspaceView })),
+);
+const JobsWorkspaceView = lazy(() =>
+  import('./components/JobsWorkspaceView').then((m) => ({ default: m.JobsWorkspaceView })),
 );
 const AgentView = lazy(() =>
   import('./components/AgentView').then((m) => ({ default: m.AgentView })),
@@ -29,33 +50,36 @@ import {
   normalizeLegacyStage,
 } from './data/academicCatalog';
 import {
-  FIRST_YEAR_CSE_PRESET,
   INITIAL_BLANK_PROFILE,
   INSTANT_DEMO_PRESETS,
   InstantDemoPresetId,
 } from './data/careerCatalog';
 import { getResourcesForSkillTag, getSkillTestsForPath } from './data/skillTestsCatalog';
 import {
-  askGeminiCareerAgent,
   enrichCareerPathsWithGemini,
   getSavedGeminiKey,
   saveGeminiKey,
+  streamGeminiCareerMentor,
 } from './engine/geminiService';
 import { downloadPaperRoadmapPdf } from './engine/paperRoadmapPdf';
 import {
   buildAgentSuggestedActions,
+  buildSmartFollowUps,
   computeReadiness,
   detectAgentIntent,
   detectProactiveAlerts,
   generateLocalAgentReply,
   generateLocalCareerPaths,
   rankOpportunities,
+  streamTextChunks,
 } from './engine/localReasoning';
 import {
   ActiveView,
   AgentActionButton,
   AgentIntentMode,
   AgentMessage,
+  ApplicationStatus,
+  AppFlowStage,
   CareerOSState,
   CareerPathOption,
   StudentProfile,
@@ -120,12 +144,14 @@ function createInitialState(
   profile: StudentProfile,
   autoLockTop = false,
   initialView: ActiveView = 'dashboard',
+  flowStage: AppFlowStage = 'landing',
 ): CareerOSState {
   const paths = generateLocalCareerPaths(profile);
   const lockedPathId = autoLockTop && paths[0] ? paths[0].id : null;
   const lockedTitle = paths.find((p) => p.id === lockedPathId)?.title ?? null;
 
   return {
+    flowStage,
     profile,
     paths,
     lockedPathId,
@@ -134,6 +160,11 @@ function createInitialState(
     shippedProjectIds: [],
     completedProjectSteps: [],
     verifiedSkillTests: {},
+    trackedOpportunityIds: [],
+    appliedJobIds: [],
+    jobStatuses: {},
+    jobReminders: [],
+    identityChecklistIds: [],
     agentMessages: [buildWelcomeMessage(profile, lockedTitle, paths[0] ?? null)],
     activeView: initialView,
     viewHistory: initialView === 'dashboard' ? [] : ['dashboard'],
@@ -141,18 +172,13 @@ function createInitialState(
   };
 }
 
-function createDemoState(initialView: ActiveView = 'dashboard'): CareerOSState {
-  return createInstantDemoState('btech-ai', initialView, FIRST_YEAR_CSE_PRESET);
-}
-
 function createInstantDemoState(
   presetId: InstantDemoPresetId,
   initialView: ActiveView = 'dashboard',
-  profileOverride?: StudentProfile,
 ): CareerOSState {
   const preset =
     INSTANT_DEMO_PRESETS.find((p) => p.id === presetId) ?? INSTANT_DEMO_PRESETS[2];
-  const presetProfile = profileOverride ?? preset.profile;
+  const presetProfile = preset.profile;
   const paths = generateLocalCareerPaths(presetProfile);
   const topPath = paths[0] ?? null;
   const lockedPathId = topPath ? topPath.id : null;
@@ -180,6 +206,7 @@ function createInstantDemoState(
     : [];
 
   return {
+    flowStage: 'hub',
     profile: presetProfile,
     paths,
     lockedPathId,
@@ -188,6 +215,11 @@ function createInstantDemoState(
     shippedProjectIds: [],
     completedProjectSteps,
     verifiedSkillTests,
+    trackedOpportunityIds: [],
+    appliedJobIds: [],
+    jobStatuses: {},
+    jobReminders: [],
+    identityChecklistIds: [],
     agentMessages: [buildWelcomeMessage(presetProfile, topPath?.title ?? null, topPath)],
     activeView: initialView,
     viewHistory: initialView === 'dashboard' ? [] : ['dashboard'],
@@ -195,9 +227,19 @@ function createInstantDemoState(
   };
 }
 
-const VALID_VIEWS: ActiveView[] = ['dashboard', 'clarity', 'studio', 'radar', 'agent'];
+const VALID_VIEWS: ActiveView[] = [
+  'dashboard',
+  'clarity',
+  'roadmap',
+  'studio',
+  'showcase',
+  'radar',
+  'identity',
+  'jobs',
+  'agent',
+];
 
-function loadSavedState(): CareerOSState {
+function loadSavedState(): { initialState: CareerOSState; hasSavedProfile: boolean } {
   try {
     const raw = localStorage.getItem(STATE_STORAGE_KEY);
     if (raw) {
@@ -205,14 +247,22 @@ function loadSavedState(): CareerOSState {
       if (parsed && parsed.profile && Array.isArray(parsed.paths) && parsed.paths.length > 0) {
         const safeStage = normalizeLegacyStage(String(parsed.profile.stage ?? ''));
         const allowedBranches = getBranchOptionsForStage(safeStage);
-        const safeBranch = allowedBranches.includes(parsed.profile.branch)
-          ? parsed.profile.branch
-          : allowedBranches[0];
+        const rawBranch = String(parsed.profile.branch ?? '').trim();
+        const safeBranch = rawBranch || allowedBranches[0];
         const safeProfile: StudentProfile = {
           ...parsed.profile,
           stage: safeStage,
           branch: safeBranch,
+          customDetails: Array.isArray(parsed.profile.customDetails)
+            ? parsed.profile.customDetails
+            : [],
         };
+        const hasSavedProfile =
+          (safeProfile.name.trim().length > 0 && safeProfile.name.trim() !== 'New Student') ||
+          safeProfile.interests.length > 0 ||
+          safeProfile.currentSkills.length > 0 ||
+          parsed.lockedPathId !== null ||
+          parsed.flowStage === 'hub';
         const safeActive = VALID_VIEWS.includes(parsed.activeView)
           ? parsed.activeView
           : 'dashboard';
@@ -234,26 +284,48 @@ function loadSavedState(): CareerOSState {
             : [],
         }));
         return {
-          ...parsed,
-          profile: safeProfile,
-          paths: hydratedPaths,
-          verifiedSkillTests:
-            parsed.verifiedSkillTests && typeof parsed.verifiedSkillTests === 'object'
-              ? parsed.verifiedSkillTests
-              : {},
-          activeView: safeActive,
-          viewHistory: safeHistory,
+          hasSavedProfile,
+          initialState: {
+            ...parsed,
+            // Enforce landing entry on initial root load
+            flowStage: 'landing',
+            profile: safeProfile,
+            paths: hydratedPaths,
+            verifiedSkillTests:
+              parsed.verifiedSkillTests && typeof parsed.verifiedSkillTests === 'object'
+                ? parsed.verifiedSkillTests
+                : {},
+            trackedOpportunityIds: Array.isArray(parsed.trackedOpportunityIds)
+              ? parsed.trackedOpportunityIds
+              : [],
+            appliedJobIds: Array.isArray(parsed.appliedJobIds) ? parsed.appliedJobIds : [],
+            jobStatuses:
+              parsed.jobStatuses && typeof parsed.jobStatuses === 'object'
+                ? parsed.jobStatuses
+                : {},
+            jobReminders: Array.isArray(parsed.jobReminders) ? parsed.jobReminders : [],
+            identityChecklistIds: Array.isArray(parsed.identityChecklistIds)
+              ? parsed.identityChecklistIds
+              : [],
+            activeView: safeActive,
+            viewHistory: safeHistory,
+          },
         };
       }
     }
   } catch {
     // ignore corrupted localStorage
   }
-  return createInitialState(INITIAL_BLANK_PROFILE, false, 'dashboard');
+  return {
+    hasSavedProfile: false,
+    initialState: createInitialState(INITIAL_BLANK_PROFILE, false, 'dashboard', 'landing'),
+  };
 }
 
 export const App: React.FC = () => {
-  const [state, setState] = useState<CareerOSState>(() => loadSavedState());
+  const [bootData] = useState(() => loadSavedState());
+  const [state, setState] = useState<CareerOSState>(bootData.initialState);
+  const [canResumeHub, setCanResumeHub] = useState<boolean>(bootData.hasSavedProfile);
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isGeminiModalOpen, setIsGeminiModalOpen] = useState(false);
@@ -263,8 +335,54 @@ export const App: React.FC = () => {
   const [geminiError, setGeminiError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>('sprint');
+  const [motionLevel, setMotionLevel] = useState<CosmicMotionLevel>(() =>
+    getInitialMotionLevel(),
+  );
 
   const toastTimerRef = React.useRef<number | null>(null);
+  const streamAbortRef = React.useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      let hasManualChoice = false;
+      try {
+        const saved = localStorage.getItem(COSMIC_MOTION_STORAGE_KEY);
+        hasManualChoice = saved === 'full' || saved === 'subtle' || saved === 'off';
+      } catch {
+        hasManualChoice = false;
+      }
+      if (!hasManualChoice) {
+        setMotionLevel(e.matches ? 'off' : 'full');
+      }
+    };
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', onMotionChange);
+      return () => mediaQuery.removeEventListener('change', onMotionChange);
+    }
+    return undefined;
+  }, []);
+
+  const handleCycleMotionLevel = () => {
+    setMotionLevel((prev) => {
+      const next = getNextMotionLevel(prev);
+      try {
+        localStorage.setItem(COSMIC_MOTION_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -427,28 +545,60 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleResetNewStudent = () => {
-    const fresh = createInitialState(INITIAL_BLANK_PROFILE, false, 'dashboard');
-    setStudioTab('sprint');
-    setState(fresh);
-    try {
-      window.history.replaceState({ careerosView: 'dashboard' }, '');
-    } catch {
-      // ignore history errors
-    }
-    showToast('Reset to a clean 0% new student profile.');
+  const handleGetStarted = () => {
+    setState((prev) => ({
+      ...prev,
+      flowStage: 'intake',
+      lastUpdated: new Date().toISOString(),
+    }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleApplyDemoPreset = () => {
-    const currentView = state.activeView;
-    const nextState = createDemoState(currentView);
+  const handleBackToLanding = () => {
     setState((prev) => ({
-      ...nextState,
-      viewHistory: prev.viewHistory,
+      ...prev,
+      flowStage: 'landing',
+      lastUpdated: new Date().toISOString(),
     }));
-    showToast('Loaded 1st-Year CSE Demo Student with sample progress!');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleResumeHub = () => {
+    setState((prev) => ({
+      ...prev,
+      flowStage: 'hub',
+      activeView: 'dashboard',
+      viewHistory: [],
+      lastUpdated: new Date().toISOString(),
+    }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCompleteIntake = (updatedProfile: StudentProfile) => {
+    const recomputedPaths = generateLocalCareerPaths(updatedProfile);
+    const keepLock =
+      state.lockedPathId && recomputedPaths.some((p) => p.id === state.lockedPathId)
+        ? state.lockedPathId
+        : null;
+    const lockedTitle =
+      recomputedPaths.find((p) => p.id === keepLock)?.title ?? null;
+
+    setCanResumeHub(true);
+    setState((prev) => ({
+      ...prev,
+      flowStage: 'hub',
+      activeView: 'dashboard',
+      viewHistory: [],
+      profile: updatedProfile,
+      paths: recomputedPaths,
+      lockedPathId: keepLock,
+      agentMessages: [buildWelcomeMessage(updatedProfile, lockedTitle, recomputedPaths[0] ?? null)],
+      lastUpdated: new Date().toISOString(),
+    }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(`Profile saved for ${updatedProfile.name}! Welcome to your 8-Block CareerSort Hub.`);
     if (geminiKey.trim()) {
-      void runGeminiPathEnrichment(geminiKey, nextState.profile, nextState.paths);
+      void runGeminiPathEnrichment(geminiKey, updatedProfile, recomputedPaths);
     }
   };
 
@@ -456,6 +606,7 @@ export const App: React.FC = () => {
     const presetMeta =
       INSTANT_DEMO_PRESETS.find((p) => p.id === presetId) ?? INSTANT_DEMO_PRESETS[2];
     const nextState = createInstantDemoState(presetId, state.activeView);
+    setCanResumeHub(true);
     setState((prev) => ({
       ...nextState,
       viewHistory: prev.viewHistory,
@@ -490,10 +641,10 @@ export const App: React.FC = () => {
     setGeminiKey(newKey);
     setGeminiError(null);
     if (newKey.trim()) {
-      showToast('Gemini 2.5 Flash enabled (stored only in localStorage).');
+      showToast('Gemini 3.8 Flash Mentor enabled (stored only in localStorage).');
       void runGeminiPathEnrichment(newKey, state.profile, state.paths);
     } else {
-      showToast('Switched to Local Reasoning Engine.');
+      showToast('Switched to Built-In Career Mentor.');
       const localPaths = generateLocalCareerPaths(state.profile);
       setState((prev) => ({
         ...prev,
@@ -561,6 +712,56 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleTrackedOpportunity = (oppId: string) => {
+    setState((prev) => ({
+      ...prev,
+      trackedOpportunityIds: toggleArrayItem(prev.trackedOpportunityIds ?? [], oppId),
+      lastUpdated: new Date().toISOString(),
+    }));
+  };
+
+  const handleToggleAppliedJob = (jobId: string) => {
+    setState((prev) => ({
+      ...prev,
+      appliedJobIds: toggleArrayItem(prev.appliedJobIds ?? [], jobId),
+      lastUpdated: new Date().toISOString(),
+    }));
+  };
+
+  const handleSetJobStatus = (jobId: string, status: ApplicationStatus) => {
+    setState((prev) => {
+      const nextStatuses = { ...(prev.jobStatuses ?? {}), [jobId]: status };
+      const currentApplied = new Set(prev.appliedJobIds ?? []);
+      if (status === 'Applied' || status === 'Interview' || status === 'Offer') {
+        currentApplied.add(jobId);
+      } else {
+        currentApplied.delete(jobId);
+      }
+      return {
+        ...prev,
+        jobStatuses: nextStatuses,
+        appliedJobIds: Array.from(currentApplied),
+        lastUpdated: new Date().toISOString(),
+      };
+    });
+  };
+
+  const handleToggleJobReminder = (jobId: string) => {
+    setState((prev) => ({
+      ...prev,
+      jobReminders: toggleArrayItem(prev.jobReminders ?? [], jobId),
+      lastUpdated: new Date().toISOString(),
+    }));
+  };
+
+  const handleToggleIdentityItem = (itemId: string) => {
+    setState((prev) => ({
+      ...prev,
+      identityChecklistIds: toggleArrayItem(prev.identityChecklistIds ?? [], itemId),
+      lastUpdated: new Date().toISOString(),
+    }));
+  };
+
   const handleVerifySkillTest = (record: VerifiedTestRecord) => {
     setState((prev) => ({
       ...prev,
@@ -606,18 +807,42 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleStopAgentGeneration = () => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setIsAgentReplying(false);
+  };
+
   const handleSendAgentMessage = async (
     prompt: string,
     explicitIntent?: AgentIntentMode,
   ) => {
+    // Cancel any previous streaming turn cleanly
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
     const intentMode = detectAgentIntent(prompt, explicitIntent);
+    const hasKey = Boolean(geminiKey.trim());
+    const now = Date.now();
     const userMsg: AgentMessage = {
-      id: `msg-u-${Date.now()}`,
+      id: `msg-u-${now}`,
       role: 'user',
       content: prompt,
-      timestamp: new Date().toISOString(),
-      mode: geminiKey.trim() ? 'gemini' : 'local',
+      timestamp: new Date(now).toISOString(),
+      mode: hasKey ? 'gemini' : 'local',
       intentMode,
+    };
+
+    const assistantMsgId = `msg-a-${now + 1}`;
+    const placeholderMsg: AgentMessage = {
+      id: assistantMsgId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date(now + 1).toISOString(),
+      mode: hasKey ? 'gemini' : 'local',
+      intentMode,
+      isStreaming: true,
     };
 
     const nextStateForPrompt: CareerOSState = {
@@ -630,72 +855,115 @@ export const App: React.FC = () => {
       nextStateForPrompt,
       readiness,
       intentMode,
-      Boolean(geminiKey.trim()),
+      hasKey,
     );
-
-    setState((prev) => ({
-      ...prev,
-      agentMessages: [...prev.agentMessages, userMsg],
-      lastUpdated: new Date().toISOString(),
-    }));
-
-    if (geminiKey.trim()) {
-      setIsAgentReplying(true);
-      try {
-        const reply = await askGeminiCareerAgent(
-          geminiKey,
-          prompt,
-          nextStateForPrompt,
-          readiness,
-          alerts,
-          intentMode,
-        );
-        const assistantMsg: AgentMessage = {
-          id: `msg-a-${Date.now() + 1}`,
-          role: 'assistant',
-          content: reply,
-          timestamp: new Date().toISOString(),
-          mode: 'gemini',
-          intentMode,
-          actions: suggestedActions,
-        };
-        setState((prev) => ({
-          ...prev,
-          agentMessages: [...prev.agentMessages, assistantMsg],
-          lastUpdated: new Date().toISOString(),
-        }));
-        setGeminiError(null);
-        setIsAgentReplying(false);
-        return;
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : 'Gemini call failed';
-        setGeminiError(errMsg);
-      } finally {
-        setIsAgentReplying(false);
-      }
-    }
-
-    const localReply = generateLocalAgentReply(
+    const smartFollowUps = buildSmartFollowUps(
       prompt,
       nextStateForPrompt,
       readiness,
-      alerts,
       intentMode,
     );
-    const assistantMsg: AgentMessage = {
-      id: `msg-a-${Date.now() + 1}`,
-      role: 'assistant',
-      content: localReply,
-      timestamp: new Date().toISOString(),
-      mode: 'local',
-      intentMode,
-      actions: suggestedActions,
-    };
+
+    setIsAgentReplying(true);
     setState((prev) => ({
       ...prev,
-      agentMessages: [...prev.agentMessages, assistantMsg],
+      agentMessages: [...prev.agentMessages, userMsg, placeholderMsg],
       lastUpdated: new Date().toISOString(),
     }));
+
+    const updateStreamingBubble = (
+      content: string,
+      finalize: boolean,
+      modeOverride?: 'gemini' | 'local',
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        agentMessages: prev.agentMessages.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                content,
+                mode: modeOverride ?? m.mode,
+                isStreaming: !finalize,
+                ...(finalize
+                  ? { actions: suggestedActions, followUps: smartFollowUps }
+                  : {}),
+              }
+            : m,
+        ),
+        lastUpdated: new Date().toISOString(),
+      }));
+    };
+
+    try {
+      if (hasKey) {
+        try {
+          const { text } = await streamGeminiCareerMentor({
+            apiKey: geminiKey,
+            userPrompt: prompt,
+            state: nextStateForPrompt,
+            readiness,
+            alerts,
+            explicitIntent: intentMode,
+            signal: controller.signal,
+            onChunk: (_chunk, accumulated) => {
+              updateStreamingBubble(accumulated, false, 'gemini');
+            },
+          });
+          updateStreamingBubble(text, true, 'gemini');
+          setGeminiError(null);
+          return;
+        } catch (err) {
+          if (controller.signal.aborted) {
+            setState((prev) => {
+              const current = prev.agentMessages.find((m) => m.id === assistantMsgId);
+              const partial =
+                current?.content.trim() ||
+                '_Generation stopped. Ask another question or click a follow-up below._';
+              return {
+                ...prev,
+                agentMessages: prev.agentMessages.map((m) =>
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        content: partial,
+                        isStreaming: false,
+                        actions: suggestedActions,
+                        followUps: smartFollowUps,
+                      }
+                    : m,
+                ),
+              };
+            });
+            return;
+          }
+          const errMsg = err instanceof Error ? err.message : 'Gemini streaming failed';
+          setGeminiError(errMsg);
+        }
+      }
+
+      // Built-in contextual Career Mentor streaming fallback (word-by-word)
+      const localReply = generateLocalAgentReply(
+        prompt,
+        nextStateForPrompt,
+        readiness,
+        alerts,
+        intentMode,
+      );
+      const streamedText = await streamTextChunks(
+        localReply,
+        (_chunk, accumulated) => {
+          updateStreamingBubble(accumulated, false, 'local');
+        },
+        { signal: controller.signal, delayMs: 16 },
+      );
+      updateStreamingBubble(streamedText || localReply, true, 'local');
+    } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
+      setIsAgentReplying(false);
+    }
   };
 
   const handleExecuteAgentAction = (action: AgentActionButton) => {
@@ -716,6 +984,10 @@ export const App: React.FC = () => {
     }
     if (action.kind === 'open-quiz-modal') {
       setIsQuizModalOpen(true);
+      return;
+    }
+    if (action.kind === 'download-paper-pdf') {
+      void handleDownloadPaperPdf();
       return;
     }
     if (action.kind === 'send-prompt') {
@@ -792,38 +1064,82 @@ export const App: React.FC = () => {
       ? state.viewHistory[state.viewHistory.length - 1]
       : 'dashboard';
 
+  const currentFlowStage: AppFlowStage = state.flowStage ?? 'landing';
+  const cosmicMode = resolveCosmicBackdropMode(
+    currentFlowStage,
+    state.activeView,
+    isProfileModalOpen,
+  );
+
+  if (currentFlowStage === 'landing') {
+    return (
+      <div className="relative min-h-screen bg-transparent text-slate-50">
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+        <div
+          className="pointer-events-none fixed inset-0 z-0 obsidian-grid-bg"
+          aria-hidden="true"
+        />
+        <LandingView
+          hasSavedProfile={canResumeHub}
+          onGetStarted={handleGetStarted}
+          onResumeHub={handleResumeHub}
+        />
+      </div>
+    );
+  }
+
+  if (currentFlowStage === 'intake') {
+    return (
+      <div className="relative min-h-screen bg-transparent text-slate-50">
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+        <div
+          className="pointer-events-none fixed inset-0 z-0 obsidian-grid-bg"
+          aria-hidden="true"
+        />
+        <ProfileIntakeView
+          initialProfile={state.profile}
+          onCompleteIntake={handleCompleteIntake}
+          onApplyInstantPreset={handleApplyInstantPreset}
+          onBackToLanding={handleBackToLanding}
+          motionLevel={motionLevel}
+          onCycleMotionLevel={handleCycleMotionLevel}
+        />
+      </div>
+    );
+  }
+
   const sectionBgClass =
-    state.activeView === 'clarity'
+    state.activeView === 'clarity' || state.activeView === 'roadmap' || state.activeView === 'jobs'
       ? 'theme-clarity-bg'
-      : state.activeView === 'studio'
+      : state.activeView === 'studio' || state.activeView === 'showcase'
         ? 'theme-studio-bg'
-        : state.activeView === 'radar'
+        : state.activeView === 'radar' || state.activeView === 'identity'
           ? 'theme-radar-bg'
           : state.activeView === 'agent'
             ? 'theme-agent-bg'
-            : 'bg-[#040714]';
+            : 'bg-transparent';
 
   return (
-    <div className={`relative min-h-screen text-slate-50 transition-colors duration-300 ${sectionBgClass}`}>
-      {state.activeView === 'dashboard' && (
-        <div className="no-print print:hidden">
-          <LiveParticleWallpaper />
-        </div>
-      )}
+    <div className="relative min-h-screen bg-transparent text-slate-50">
+      <div className="no-print print:hidden">
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+      </div>
+      <div
+        className={`no-print print:hidden pointer-events-none fixed inset-0 z-0 transition-colors duration-300 ${sectionBgClass}`}
+        aria-hidden="true"
+      />
       <div className="no-print print:hidden pointer-events-none fixed inset-0 z-0 obsidian-grid-bg" aria-hidden="true" />
 
       <div className="relative z-10">
         <TopBar
-          activeView={state.activeView}
           onSelectDashboard={() => navigateTo('dashboard')}
+          onBackToLanding={handleBackToLanding}
           profile={state.profile}
           readinessTotal={readiness.total}
-          hasGeminiKey={Boolean(geminiKey.trim())}
-          isEnriching={isEnriching}
-          onResetNewStudent={handleResetNewStudent}
-          onApplyDemoPreset={handleApplyDemoPreset}
           onOpenProfileModal={() => setIsProfileModalOpen(true)}
-          onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
+          onDownloadPaperPdf={handleDownloadPaperPdf}
+          motionLevel={motionLevel}
+          onCycleMotionLevel={handleCycleMotionLevel}
         />
 
         {toastMessage && (
@@ -838,7 +1154,6 @@ export const App: React.FC = () => {
               profile={state.profile}
               lockedPath={lockedPath}
               readiness={readiness}
-              topAlert={alerts[0] ?? null}
               completedChecklistCount={completedChecklistCount}
               totalChecklistCount={totalChecklistCount}
               shippedProjectCount={shippedCountForLockedPath}
@@ -846,12 +1161,13 @@ export const App: React.FC = () => {
               topOppMatch={opportunities[0]?.matchScore ?? 0}
               alertCount={alerts.length}
               hasGeminiKey={Boolean(geminiKey.trim())}
+              trackedOpportunityCount={(state.trackedOpportunityIds ?? []).length}
+              appliedJobCount={(state.appliedJobIds ?? []).length}
               onNavigate={(v) => {
                 if (v === 'studio') setStudioTab('sprint');
                 navigateTo(v);
               }}
               onOpenSkillTests={openSkillTests}
-              onApplyInstantPreset={handleApplyInstantPreset}
             />
           )}
 
@@ -878,6 +1194,7 @@ export const App: React.FC = () => {
                   onDownloadPaperPdf={handleDownloadPaperPdf}
                   onOpenFullProfileModal={() => setIsProfileModalOpen(true)}
                   onOpenInterestQuiz={() => setIsQuizModalOpen(true)}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
                   onLockPath={handleLockPath}
                   onUnlockPath={handleUnlockPath}
                   onToggleDeliverable={handleToggleDeliverable}
@@ -888,6 +1205,24 @@ export const App: React.FC = () => {
                   previousView={previousView}
                   onGoBack={goBack}
                   onBackToDashboard={() => navigateTo('dashboard')}
+                />
+              )}
+
+              {state.activeView === 'roadmap' && (
+                <RoadmapWorkspaceView
+                  profile={state.profile}
+                  paths={state.paths}
+                  lockedPath={lockedPath}
+                  readiness={readiness}
+                  completedDeliverableKeys={state.completedDeliverableKeys}
+                  onToggleDeliverable={handleToggleDeliverable}
+                  onLockPath={handleLockPath}
+                  onDownloadPaperPdf={handleDownloadPaperPdf}
+                  onNavigate={navigateTo}
+                  previousView={previousView}
+                  onGoBack={goBack}
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
                 />
               )}
 
@@ -912,6 +1247,25 @@ export const App: React.FC = () => {
                   previousView={previousView}
                   onGoBack={goBack}
                   onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
+                />
+              )}
+
+              {state.activeView === 'showcase' && (
+                <ShowcaseWorkspaceView
+                  profile={state.profile}
+                  lockedPath={lockedPath}
+                  topSuggestedPath={state.paths[0] ?? null}
+                  shippedProjectIds={state.shippedProjectIds}
+                  completedProjectSteps={state.completedProjectSteps}
+                  onToggleProjectStep={handleToggleProjectStep}
+                  onToggleShippedProject={handleToggleShippedProject}
+                  onLockPath={handleLockPath}
+                  onNavigate={navigateTo}
+                  previousView={previousView}
+                  onGoBack={goBack}
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
                 />
               )}
 
@@ -921,15 +1275,61 @@ export const App: React.FC = () => {
                   lockedPath={lockedPath}
                   readiness={readiness}
                   shippedCount={shippedCountForLockedPath}
+                  trackedOpportunityIds={state.trackedOpportunityIds ?? []}
+                  onToggleTrackOpportunity={handleToggleTrackedOpportunity}
                   onNavigate={navigateTo}
                   previousView={previousView}
                   onGoBack={goBack}
                   onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
                   onAskAgentAboutOpp={(oppTitle) =>
                     handleOpenAgentWithPrompt(
                       `Help me build an application strategy for "${oppTitle}" based on my current match score and remaining skills or projects.`,
                     )
                   }
+                />
+              )}
+
+              {state.activeView === 'identity' && (
+                <IdentityWorkspaceView
+                  profile={state.profile}
+                  lockedPath={lockedPath}
+                  topSuggestedPath={state.paths[0] ?? null}
+                  readiness={readiness}
+                  shippedProjectIds={state.shippedProjectIds}
+                  identityChecklistIds={state.identityChecklistIds ?? []}
+                  onToggleIdentityItem={handleToggleIdentityItem}
+                  onAskAgentPrompt={(prompt) => handleOpenAgentWithPrompt(prompt)}
+                  onNavigate={navigateTo}
+                  previousView={previousView}
+                  onGoBack={goBack}
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
+                />
+              )}
+
+              {state.activeView === 'jobs' && (
+                <JobsWorkspaceView
+                  profile={state.profile}
+                  lockedPath={lockedPath}
+                  opportunities={opportunities}
+                  readiness={readiness}
+                  appliedJobIds={state.appliedJobIds ?? []}
+                  jobStatuses={state.jobStatuses ?? {}}
+                  jobReminders={state.jobReminders ?? []}
+                  onToggleAppliedJob={handleToggleAppliedJob}
+                  onSetJobStatus={handleSetJobStatus}
+                  onToggleJobReminder={handleToggleJobReminder}
+                  onAskAgentAboutRole={(roleTitle) =>
+                    handleOpenAgentWithPrompt(
+                      `Help me prepare my application strategy and interview answers for "${roleTitle}".`,
+                    )
+                  }
+                  onNavigate={navigateTo}
+                  previousView={previousView}
+                  onGoBack={goBack}
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
                 />
               )}
 
@@ -948,12 +1348,15 @@ export const App: React.FC = () => {
                   hasGeminiKey={Boolean(geminiKey.trim())}
                   isReplying={isAgentReplying}
                   onSendMessage={(p, intent) => void handleSendAgentMessage(p, intent)}
+                  onStopGenerating={handleStopAgentGeneration}
                   onExecuteAction={handleExecuteAgentAction}
                   onClearChat={handleClearAgentChat}
                   onNavigate={navigateTo}
                   previousView={previousView}
                   onGoBack={goBack}
                   onBackToDashboard={() => navigateTo('dashboard')}
+                  onEditProfile={() => setIsProfileModalOpen(true)}
+                  onOpenGeminiModal={() => setIsGeminiModalOpen(true)}
                 />
               )}
             </Suspense>

@@ -35,13 +35,23 @@ function resolveTargetGroup(profile: StudentProfile): PathBlueprint['targetGroup
   }
   if (profile.stage === 'Class 11–12 / Intermediate (MPC / BiPC / MEC)') {
     if (b.includes('bipc')) return 'inter-bipc';
-    if (b.includes('mec') || b.includes('commerce')) return 'inter-mec';
+    if (b.includes('mec') || b.includes('commerce') || b.includes('arts')) return 'inter-mec';
     return 'inter-mpc';
   }
-  if (b.includes('ece') || b.includes('electronics & communication')) return 'btech-ece';
+  if (b.includes('ece') || b.includes('electronics & communication') || b.includes('electronics (')) {
+    return 'btech-ece';
+  }
   if (b.includes('eee') || b.includes('electrical')) return 'btech-eee';
-  if (b.includes('mechanical') || b.includes('(me)')) return 'btech-me';
+  if (b.includes('mechanical') || b.includes('(me)') || b.includes('automobile') || b.includes('aerospace') || b.includes('chemical')) {
+    return 'btech-me';
+  }
   if (b.includes('civil') || b.includes('(ce)')) return 'btech-ce';
+  if (b.includes('bipc') || b.includes('biotech') || b.includes('biomedical') || b.includes('life science')) {
+    return 'inter-bipc';
+  }
+  if (b.includes('commerce') || b.includes('bba') || b.includes('mba') || b.includes('finance') || b.includes('economics') || b.includes('arts')) {
+    return 'inter-mec';
+  }
   return 'btech-cse';
 }
 
@@ -75,7 +85,17 @@ function scoreBlueprint(bp: PathBlueprint, profile: StudentProfile): {
   matchedStrengths: string[];
   matchedSkills: string[];
 } {
-  const matchedInterests = hasKeywordOverlap(profile.interests, bp.interestKeywords);
+  const extraContext = [
+    ...(profile.customDetails ?? []),
+    profile.goalNote,
+    profile.branch,
+  ]
+    .filter(Boolean)
+    .map((s) => s.toLowerCase());
+  const matchedInterests = hasKeywordOverlap(
+    [...profile.interests, ...extraContext],
+    bp.interestKeywords,
+  );
   const matchedStrengths = hasKeywordOverlap(profile.strengths, bp.strengthKeywords);
 
   const normalizedUserSkills = profile.currentSkills.map(normalizeToken);
@@ -90,6 +110,7 @@ function scoreBlueprint(bp: PathBlueprint, profile: StudentProfile): {
 
   const isEarlyStage =
     isSchoolStage(profile.stage) ||
+    profile.stage === 'Diploma / Polytechnic' ||
     profile.stage === 'B.Tech 1st Year' ||
     profile.stage === 'B.Tech 2nd Year';
   const stageAdj = isEarlyStage ? bp.earlyStageBoost : 6;
@@ -97,7 +118,7 @@ function scoreBlueprint(bp: PathBlueprint, profile: StudentProfile): {
 
   const rawScore =
     56 +
-    matchedInterests.length * 11 +
+    Math.min(3, matchedInterests.length) * 11 +
     matchedStrengths.length * 6 +
     matchedSkills.length * 3.5 +
     branchMatch +
@@ -118,9 +139,24 @@ function scoreBlueprint(bp: PathBlueprint, profile: StudentProfile): {
  * branch, interests, strengths, known skills, and weekly hour budget.
  */
 export function generateLocalCareerPaths(profile: StudentProfile): CareerPathOption[] {
+  const bLow = normalizeToken(profile.branch);
+  const isCustomOrSwitch =
+    profile.stage === 'Skill / Career Switcher / Non-Traditional' ||
+    profile.stage === 'Undergraduate (B.Sc. / B.Com / BBA / BA / BCA)' ||
+    profile.stage === 'Postgraduate (M.Tech / MCA / MBA / M.Sc.)' ||
+    bLow.includes('custom') ||
+    bLow.includes('other') ||
+    bLow.includes('interdisciplinary');
+
   const group = resolveTargetGroup(profile);
   const groupMatches = PATH_BLUEPRINTS.filter((bp) => bp.targetGroup === group);
-  const pool = groupMatches.length >= 3 ? groupMatches : PATH_BLUEPRINTS;
+  // For broader/interdisciplinary/switcher profiles, score across non-school blueprints too
+  const universalPool = isCustomOrSwitch
+    ? PATH_BLUEPRINTS.filter((bp) => bp.targetGroup !== 'class10')
+    : groupMatches.length >= 3
+      ? groupMatches
+      : PATH_BLUEPRINTS;
+  const pool = universalPool.length >= 3 ? universalPool : PATH_BLUEPRINTS;
 
   const scored = pool
     .map((bp) => ({
@@ -739,10 +775,9 @@ export function detectAgentIntent(
     q.includes('bottleneck') ||
     q.includes('audit') ||
     q.includes('readiness') ||
-    q.includes('progress') ||
+    q.includes('progress & ecosystem') ||
     q.includes('digest') ||
-    q.includes('sync') ||
-    q.includes('status')
+    q.includes('my progress')
   ) {
     return 'ecosystem-sync';
   }
@@ -758,9 +793,8 @@ export function detectAgentIntent(
     q.includes('viva') ||
     q.includes('mock') ||
     q.includes('compare') ||
-    q.includes('switch') ||
+    q.includes('switch path') ||
     q.includes('alternative') ||
-    q.includes('doubt') ||
     q.includes('identity')
   ) {
     return 'career-coach';
@@ -768,14 +802,154 @@ export function detectAgentIntent(
   return 'general';
 }
 
+/** Quick-start prompt item shown in Mentor Quick-Start on new/fresh chats. */
+export interface MentorQuickStarter {
+  label: string;
+  prompt: string;
+  intentMode: AgentIntentMode;
+}
+
 /**
- * Generates contextual Human-in-the-Loop confirmation and navigation actions
- * paired with an AI Career Agent response.
+ * Generates 4 tailored "Mentor Quick-Start" prompts directly from the student's
+ * current stage, branch, weekly free hours, and locked career path.
+ */
+export function buildMentorQuickStarters(
+  profile: StudentProfile,
+  lockedPath: CareerPathOption | null,
+  readiness: ReadinessBreakdown,
+): MentorQuickStarter[] {
+  const focusDomain = lockedPath?.title ?? profile.branch;
+  const topGap = readiness.missingSkills[0] ?? 'core skills';
+  return [
+    {
+      label: `Review my profile & top 2 moves`,
+      prompt: `Review my ${profile.stage} (${profile.branch}) profile and tell me my top 2 moves this week`,
+      intentMode: 'ecosystem-sync',
+    },
+    {
+      label: `Build ${profile.weeklyHours}h/wk study & sprint`,
+      prompt: `Build my 7-day study & project sprint sized to ${profile.weeklyHours} hours/week`,
+      intentMode: 'weekly-plan',
+    },
+    {
+      label: `Audit skill gaps (${topGap})`,
+      prompt: `Audit my skill gaps for ${focusDomain} internships and recommend opportunities`,
+      intentMode: 'opportunity-alerts',
+    },
+    {
+      label: `Mock-interview me (3 questions)`,
+      prompt: `Mock-interview me with 3 realistic ${profile.branch} technical questions for ${focusDomain}`,
+      intentMode: 'career-coach',
+    },
+  ];
+}
+
+/**
+ * Generates 2–3 clickable contextual follow-up prompt chips based on the latest
+ * conversation turn, weak skills, weekly hours, and alternative candidate paths.
+ */
+export function buildSmartFollowUps(
+  userPrompt: string,
+  state: CareerOSState,
+  readiness: ReadinessBreakdown,
+  intent: AgentIntentMode,
+): string[] {
+  const { profile, paths, lockedPathId } = state;
+  const lockedPath = paths.find((p) => p.id === lockedPathId) ?? paths[0] ?? null;
+  const altPath = paths.find((p) => p.id !== lockedPath?.id) ?? paths[1];
+  const weakSkill =
+    readiness.missingSkills[0] ??
+    lockedPath?.requiredSkills[0] ??
+    'my weakest skill';
+  const adjustedHours =
+    profile.weeklyHours > 8
+      ? Math.max(6, profile.weeklyHours - 4)
+      : profile.weeklyHours + 4;
+  const q = userPrompt.toLowerCase();
+
+  const pool: string[] = [];
+  if (intent === 'weekly-plan' || q.includes('hour') || q.includes('plan')) {
+    pool.push(`Make this fit ${adjustedHours} hours a week`);
+    pool.push(`Quiz me on my weak spot (${weakSkill})`);
+    if (altPath && lockedPath) {
+      pool.push(`Why ${lockedPath.title} over ${altPath.title}?`);
+    }
+  } else if (intent === 'opportunity-alerts') {
+    pool.push(`Turn my progress into resume bullets for this`);
+    pool.push(`Build a 7-day prep sprint for the top deadline`);
+    pool.push(`Quiz me on ${weakSkill} before applying`);
+  } else if (intent === 'ecosystem-sync') {
+    pool.push(`Build my ${profile.weeklyHours}-hour 7-day fix plan`);
+    pool.push(`Quiz me on my weak spot (${weakSkill})`);
+    if (altPath && lockedPath) {
+      pool.push(`Why ${lockedPath.title} over ${altPath.title}?`);
+    }
+  } else if (intent === 'career-coach') {
+    pool.push(`Mock-interview me on ${lockedPath?.miniProjects[0]?.title ?? profile.branch}`);
+    pool.push(`Turn my current progress into 3 ATS resume bullets`);
+    pool.push(`Make a ${profile.weeklyHours}-hour weekly plan to close ${weakSkill}`);
+  } else {
+    pool.push(`Make this fit ${adjustedHours} hours a week`);
+    pool.push(`Quiz me on my weak spot (${weakSkill})`);
+    pool.push(`What are my best next opportunities right now?`);
+  }
+
+  return Array.from(new Set(pool)).slice(0, 3);
+}
+
+/**
+ * Streams full mentor text progressively in natural token chunks (~16ms default)
+ * with clean AbortSignal cancellation support for "Stop generating".
+ */
+export async function streamTextChunks(
+  fullText: string,
+  onChunk: (chunk: string, accumulated: string) => void,
+  options?: { signal?: AbortSignal; delayMs?: number },
+): Promise<string> {
+  const signal = options?.signal;
+  const delayMs = options?.delayMs ?? 16;
+  // Split preserving whitespace and line breaks into ~2-3 word smooth bursts
+  const rawTokens = fullText.match(/\S+\s*/g) ?? [fullText];
+  const bursts: string[] = [];
+  for (let i = 0; i < rawTokens.length; i += 2) {
+    bursts.push(rawTokens.slice(i, i + 2).join(''));
+  }
+
+  let accumulated = '';
+  for (let idx = 0; idx < bursts.length; idx++) {
+    if (signal?.aborted) {
+      break;
+    }
+    const piece = bursts[idx];
+    accumulated += piece;
+    onChunk(piece, accumulated);
+    if (delayMs > 0 && idx < bursts.length - 1) {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, delayMs);
+        if (signal) {
+          signal.addEventListener(
+            'abort',
+            () => {
+              window.clearTimeout(timer);
+              resolve();
+            },
+            { once: true },
+          );
+        }
+      });
+    }
+  }
+  return accumulated;
+}
+
+/**
+ * Generates contextual Human-in-the-Loop confirmation and cross-block navigation
+ * buttons paired with an AI Career Mentor response.
  */
 export function buildAgentSuggestedActions(
   userPrompt: string,
   state: CareerOSState,
-  readiness: ReadinessBreakdown,
+  _readiness: ReadinessBreakdown,
   intent: AgentIntentMode,
   hasGeminiKey = false,
 ): AgentActionButton[] {
@@ -796,17 +970,17 @@ export function buildAgentSuggestedActions(
       });
     }
     actions.push({
-      id: 'act-open-quiz',
-      label: 'Take 7-Question Interest Quiz',
-      kind: 'open-quiz-modal',
+      id: 'act-nav-roadmap-preview',
+      label: 'Send to My Roadmap',
+      kind: 'navigate',
+      targetView: 'roadmap',
     });
     actions.push({
-      id: 'act-nav-clarity',
-      label: 'Compare Paths in Clarity & Roadmap',
-      kind: 'navigate',
-      targetView: 'clarity',
+      id: 'act-download-paper-pdf',
+      label: 'Open Paper Roadmap PDF',
+      kind: 'download-paper-pdf',
     });
-    if (!hasGeminiKey) {
+    if (!hasGeminiKey && actions.length < 3) {
       actions.push({
         id: 'act-open-gemini',
         label: 'Connect Gemini API Key',
@@ -819,7 +993,7 @@ export function buildAgentSuggestedActions(
   const altPathMentioned = paths.find(
     (p) =>
       p.id !== lockedPath.id &&
-      (q.includes(p.title.toLowerCase()) || q.includes('switch') || q.includes('compare')),
+      (q.includes(p.title.toLowerCase()) || q.includes('switch') || q.includes('compare') || q.includes('over ')),
   );
   const nextPendingTask = lockedPath.checklist.find((c) => !completedChecklistIds.includes(c.id));
   const hasUnshippedProject = lockedPath.miniProjects.some((p) => !shippedProjectIds.includes(p.id));
@@ -827,7 +1001,10 @@ export function buildAgentSuggestedActions(
     (t) => t.score >= Math.ceil(t.total * 0.6),
   ).length;
 
-  if (altPathMentioned && (q.includes('switch') || q.includes('compare') || q.includes(altPathMentioned.title.toLowerCase()))) {
+  if (
+    altPathMentioned &&
+    (q.includes('switch') || q.includes('compare') || q.includes('over ') || q.includes(altPathMentioned.title.toLowerCase()))
+  ) {
     actions.push({
       id: `act-switch-${altPathMentioned.id}`,
       label: `Approve Switch: Lock ${altPathMentioned.title}`,
@@ -840,45 +1017,38 @@ export function buildAgentSuggestedActions(
   if (intent === 'weekly-plan') {
     actions.push({
       id: 'act-nav-studio-sprint',
-      label: nextPendingTask ? `Start "${nextPendingTask.title}" in Studio` : 'Open Sprint & Proof Studio',
+      label: nextPendingTask ? `Jump to Block 3: ${nextPendingTask.title}` : 'Jump to Block 3: Learn & Upskill',
       kind: 'navigate',
       targetView: 'studio',
       studioTab: 'sprint',
     });
-    if (readiness.verifiedTestsCount < 2 || passedTestsCount < 2) {
-      actions.push({
-        id: 'act-nav-studio-tests',
-        label: 'Verify Skills with 3-Q Test',
-        kind: 'navigate',
-        targetView: 'studio',
-        studioTab: 'tests',
-      });
-    } else if (hasUnshippedProject) {
-      actions.push({
-        id: 'act-nav-studio-projects',
-        label: 'Build Mini-Project in Studio',
-        kind: 'navigate',
-        targetView: 'studio',
-        studioTab: 'sprint',
-      });
-    }
+    actions.push({
+      id: 'act-nav-roadmap',
+      label: 'Send to My Roadmap',
+      kind: 'navigate',
+      targetView: 'roadmap',
+    });
+    actions.push({
+      id: 'act-pdf-week',
+      label: 'Open Paper Roadmap PDF',
+      kind: 'download-paper-pdf',
+    });
   } else if (intent === 'opportunity-alerts') {
     actions.push({
       id: 'act-nav-radar',
-      label: 'Open Opportunity Radar',
+      label: 'Open Block 5: Discover Opportunities',
       kind: 'navigate',
       targetView: 'radar',
     });
     actions.push({
-      id: 'act-nav-studio-proj',
-      label: hasUnshippedProject ? 'Ship Project Proof First' : 'Polish Project Pitch in Studio',
+      id: 'act-nav-showcase-proj',
+      label: hasUnshippedProject ? 'Build Proof in Block 4' : 'Check Role Fit in Block 7',
       kind: 'navigate',
-      targetView: 'studio',
-      studioTab: 'sprint',
+      targetView: hasUnshippedProject ? 'showcase' : 'jobs',
     });
     actions.push({
       id: 'act-prompt-week',
-      label: 'Build Weekly Plan for Top Deadline',
+      label: 'Send Prep Plan to Weekly Sprint',
       kind: 'send-prompt',
       prompt: 'Build a Weekly Action Plan around my highest-match opportunity deadline',
       intentMode: 'weekly-plan',
@@ -886,36 +1056,37 @@ export function buildAgentSuggestedActions(
   } else if (intent === 'ecosystem-sync') {
     const bottleneckTab: 'sprint' | 'tests' =
       passedTestsCount === 0 ? 'tests' : 'sprint';
-    const bottleneckLabel =
-      passedTestsCount === 0
-        ? 'Fix Bottleneck: Take a Skill Test'
-        : hasUnshippedProject
-          ? 'Fix Bottleneck: Build Project #1'
-          : 'Fix Bottleneck: Next Sprint Task';
     actions.push({
       id: `act-nav-bottleneck-${bottleneckTab}`,
-      label: bottleneckLabel,
+      label:
+        passedTestsCount === 0
+          ? 'Jump to Block 3: Take Skill Test'
+          : 'Jump to Block 3: Learn & Upskill',
       kind: 'navigate',
       targetView: 'studio',
       studioTab: bottleneckTab,
     });
     actions.push({
-      id: 'act-nav-radar-sync',
-      label: 'Review Matched Opportunities',
+      id: 'act-nav-roadmap-sync',
+      label: 'Send to My Roadmap',
       kind: 'navigate',
-      targetView: 'radar',
+      targetView: 'roadmap',
+    });
+    actions.push({
+      id: 'act-pdf-sync',
+      label: 'Open Paper Roadmap PDF',
+      kind: 'download-paper-pdf',
     });
   } else if (intent === 'career-coach') {
     actions.push({
-      id: 'act-nav-coach-projects',
-      label: 'Edit & Ship Proof Projects',
+      id: 'act-nav-identity',
+      label: 'Open Block 6: Professional Identity',
       kind: 'navigate',
-      targetView: 'studio',
-      studioTab: 'sprint',
+      targetView: 'identity',
     });
     actions.push({
       id: 'act-nav-coach-tests',
-      label: 'Practice Skill Checks',
+      label: 'Jump to Block 3: Practice Skill Tests',
       kind: 'navigate',
       targetView: 'studio',
       studioTab: 'tests',
@@ -930,16 +1101,21 @@ export function buildAgentSuggestedActions(
   } else {
     actions.push({
       id: 'act-nav-studio-default',
-      label: 'Open Sprint & Proof Studio',
+      label: 'Jump to Block 3: Learn & Upskill',
       kind: 'navigate',
       targetView: 'studio',
       studioTab: 'sprint',
     });
     actions.push({
-      id: 'act-nav-radar-default',
-      label: 'Open Opportunity Radar',
+      id: 'act-nav-roadmap-default',
+      label: 'Send to My Roadmap',
       kind: 'navigate',
-      targetView: 'radar',
+      targetView: 'roadmap',
+    });
+    actions.push({
+      id: 'act-pdf-default',
+      label: 'Open Paper Roadmap PDF',
+      kind: 'download-paper-pdf',
     });
   }
 
@@ -993,9 +1169,92 @@ export function generateLocalAgentReply(
 
   const rankedOpps = rankOpportunities(profile, lockedPath, readiness, shippedProjectIds);
   const matchedOpp = rankedOpps.find((o) => q.includes(o.title.toLowerCase()));
+  const customNotesLine =
+    profile.customDetails && profile.customDetails.length > 0
+      ? ` • Added Notes: **${profile.customDetails.slice(0, 3).join(', ')}**`
+      : '';
   const goalSummary = profile.goalNote.trim()
-    ? `Goal note: _"${profile.goalNote.trim()}"_`
-    : `Interests: **${profile.interests.slice(0, 3).join(', ') || profile.branch}**`;
+    ? `Goal note: _"${profile.goalNote.trim()}"_${customNotesLine}`
+    : `Interests: **${profile.interests.slice(0, 3).join(', ') || profile.branch}**${customNotesLine}`;
+
+  // Custom hour override detection (e.g., "Make this fit 8 hours a week")
+  const explicitHoursMatch = q.match(/(\d{1,2})\s*(?:h|hr|hrs|hour|hours)\b/);
+  const requestedHours = explicitHoursMatch
+    ? Math.min(30, Math.max(3, Number(explicitHoursMatch[1])))
+    : null;
+
+  // 0A. Empathy & Emotional Support FIRST (never dump telemetry stats on low/stressed users)
+  const isEmotionalOrOverwhelmed = [
+    'feeling low',
+    'feel low',
+    'stressed',
+    'stress',
+    'anxious',
+    'anxiety',
+    'overwhelmed',
+    'demotivated',
+    'unmotivated',
+    'burnout',
+    'burned out',
+    'burnt out',
+    'tired',
+    'exhausted',
+    'lost',
+    'confused',
+    'hopeless',
+    'sad',
+    'depressed',
+    'struggling',
+    'give up',
+    'giving up',
+    'scared',
+    'worried',
+    'feeling behind',
+    'falling behind',
+  ].some((kw) => q.includes(kw));
+
+  if (isEmotionalOrOverwhelmed && (!explicitIntent || explicitIntent === 'general')) {
+    const firstName =
+      profile.name && profile.name !== 'New Student' ? profile.name.split(' ')[0] : 'friend';
+    const tinyStep = lockedPath?.checklist.find((c) => !completedChecklistIds.includes(c.id))
+      ? `open **${lockedPath.checklist.find((c) => !completedChecklistIds.includes(c.id))!.title}** and spend just **15 quiet minutes** reading step one`
+      : `read one simple summary of **${paths[0]?.title ?? 'your top matched path'}** with zero pressure to lock anything today`;
+
+    return [
+      `Hey ${firstName}, I hear you—and thank you for saying that out loud instead of bottling it up.`,
+      ``,
+      `Feeling low, stressed, or behind in **${profile.stage}** (${profile.branch}) happens to almost every strong engineer at some point. Real progress is not a straight line, and having a rough day doesn't mean you're failing—it usually just means your brain has been carrying too much uncertainty at once.`,
+      ``,
+      `You don't need a massive 10-hour marathon today. Let's shrink things down to **one tiny 15-minute low-pressure step**:`,
+      `- Grab a glass of water, close the 10 open browser tabs, and just ${tinyStep}.`,
+      `- Stop there when the 15 minutes are up. Showing up lightly on hard days keeps your confidence alive without burning you out.`,
+      ``,
+      `> **Mentor Check-In:** What's weighing on you most right now—college exams, feeling unsure which path fits you, or feeling stuck on a concept? Tell me in one line and we'll untangle just that piece together.`,
+    ].join('\n');
+  }
+
+  // 0B. Warm Natural Greeting / Casual Conversational Check-In
+  const isSimpleGreeting =
+    q.length <= 36 &&
+    ['hi', 'hello', 'hey', 'hii', 'yo', 'good morning', 'good afternoon', 'good evening', 'how are you', "what's up", 'whats up', 'thanks', 'thank you'].some(
+      (g) => q === g || q.startsWith(`${g} `) || q.startsWith(`${g}!`) || q.startsWith(`${g},`),
+    );
+
+  if (isSimpleGreeting && (!explicitIntent || explicitIntent === 'general')) {
+    const firstName =
+      profile.name && profile.name !== 'New Student' ? profile.name.split(' ')[0] : 'there';
+    const trackContext = lockedPath
+      ? `You're currently working toward **${lockedPath.title}** alongside **${profile.stage}**.`
+      : `Right now we have your **${profile.stage}** (${profile.branch}) profile ready whenever you want to narrow down your path.`;
+
+    return [
+      `Hey ${firstName}! Good to see you here.`,
+      ``,
+      `${trackContext} Think of me like an older friend who has already been through technical rounds, tough semesters, and late-night debugging.`,
+      ``,
+      `What would feel most helpful right now—talking through a doubt on your mind, planning a realistic **${profile.weeklyHours}-hour** week around classes, or trying a light practice question?`,
+    ].join('\n');
+  }
 
   if (!lockedPath) {
     if (matchedOpp) {
@@ -1036,7 +1295,7 @@ export function generateLocalAgentReply(
       ].join('\n');
     }
 
-    if (q.includes('quiz') || q.includes('choose') || q.includes('compare') || q.includes('confused') || intent === 'career-coach') {
+    if (q.includes('quiz') || q.includes('choose') || q.includes('compare') || intent === 'career-coach') {
       return [
         `### Choosing Between Your Top 3 ${profile.branch} Paths`,
         `${goalSummary} • Strengths: **${profile.strengths.slice(0, 2).join(', ') || 'Problem solving'}**`,
@@ -1050,14 +1309,26 @@ export function generateLocalAgentReply(
       ].join('\n');
     }
 
+    if (intent === 'ecosystem-sync') {
+      return [
+        `### Progress & Ecosystem Sync (${profile.name} • ${profile.stage})`,
+        `Your profile tracks **${profile.branch}** at **${profile.weeklyHours} hrs/week** with **${profile.currentSkills.length} known skills** and Readiness at **${readiness.total}%**.`,
+        ``,
+        `**Single Highest-Leverage Bottleneck:** No main career path is locked yet, so your weekly sprint tasks and project proofs are still unscheduled.`,
+        `1. Review your #1 fit (**${paths[0]?.title ?? 'top path'}**, **${paths[0]?.fitScore ?? 90}% match**) using the confirmation button below.`,
+        `2. Or explore the paths in **Discover your career** (Block 1) and run the 7-question quiz.`,
+        `3. Once locked, use **Weekly Action Plan**, **Opportunity Radar & Alerts**, or **Career & Identity Coach** anytime.`,
+      ].join('\n');
+    }
+
+    // Conversational response for any freeform question before a path is locked
+    const topPath = paths[0];
     return [
-      `### Ecosystem & Direction Sync (${profile.name} • ${profile.stage})`,
-      `Your profile tracks **${profile.branch}** at **${profile.weeklyHours} hrs/week** with **${profile.currentSkills.length} known skills** and Readiness at **${readiness.total}%**.`,
+      `Let's talk through _"${userPrompt.trim()}"_ based on where you are right now in **${profile.stage}** (${profile.branch}).`,
       ``,
-      `**Single Highest-Leverage Bottleneck:** No main career path is locked yet, so your weekly sprint tasks and project proofs are still unscheduled.`,
-      `1. Review your #1 fit (**${paths[0]?.title ?? 'top path'}**, **${paths[0]?.fitScore ?? 90}% match**) using the confirmation button below.`,
-      `2. Or run the **7-Question Interest Quiz** to test your instincts before locking.`,
-      `3. Once locked, use **Weekly Action Plan**, **Opportunity Radar & Alerts**, or **Career & Identity Coach** anytime.`,
+      `With around **${profile.weeklyHours} hrs/week** free outside classes${customNotesLine ? ` (${profile.customDetails?.slice(0, 2).join(', ')})` : ''}, the smartest rule is simple: don't try to learn five disconnected topics at once. Right now your profile leans closest toward **${topPath?.title ?? 'your #1 matched track'}** because ${topPath?.whyItFits?.toLowerCase() ?? 'it balances core fundamentals with practical proof.'}`,
+      ``,
+      `If you want, lock **${topPath?.title ?? 'Path #1'}** below so we can build a concrete week-by-week plan—or tell me what part of this question matters most to you right now and we'll dig straight into that.`,
     ].join('\n');
   }
 
@@ -1157,26 +1428,51 @@ export function generateLocalAgentReply(
     ].join('\n');
   }
 
-  // 2. Compare Paths / Doubt / Switching (explicit compare intent stays sharp)
+  // 2. Weak-Spot Quiz & Practice Check
+  if (q.includes('weak spot') || q.includes('quiz me')) {
+    const weakSkill = readiness.missingSkills[0] ?? lockedPath.requiredSkills[0];
+    const questions = buildInterviewQuestions(
+      profile.branch,
+      readiness.matchedSkills,
+      readiness.missingSkills,
+    );
+    return [
+      `### Mentor Diagnostic Quiz — Weak Spot: ${weakSkill}`,
+      `Let's pressure-test **${weakSkill}** right now before it blocks an internship screening for **${profile.name}**:`,
+      ``,
+      `1. **Concept Check:** Explain **${weakSkill}** in plain terms to a teammate and name one mistake beginners usually make with it.`,
+      `2. **Applied Scenario:** ${questions[0]}`,
+      `3. **Execution Check:** Open **${topPending[0]?.title ?? lockedPath.checklist[0].title}** and predict what edge case could fail first.`,
+      ``,
+      `> **Mentor Tip:** Reply with your 2-sentence answer to Question 1, or click **Jump to Block 3: Learn & Upskill** to take the scored 3-question Skill Test.`,
+    ].join('\n');
+  }
+
+  // 3. Compare Paths / Doubt / Switching ("Why this over AI/ML?")
   if (
     q.includes('compare') ||
     q.includes('switch') ||
     q.includes('other path') ||
     q.includes('alternative') ||
     q.includes('doubt') ||
-    q.includes('reality check')
+    q.includes('reality check') ||
+    q.includes('why this over') ||
+    q.includes('over ai')
   ) {
     const others = paths.filter((p) => p.id !== lockedPath.id);
+    const comparedAlt = others[0];
     return [
-      `### Path Comparison & Reality Check`,
-      `Currently locked: **${lockedPath.title}** (**${lockedPath.fitScore}% fit**, ${doneChecklist.length}/${lockedPath.checklist.length} tasks done, ${shippedProjects.length} project(s) finished).`,
+      `### Mentor Trade-Off Check: Why ${lockedPath.title}${comparedAlt ? ` vs. ${comparedAlt.title}` : ''}`,
+      `${profile.name}, with **${profile.weeklyHours} hrs/week** in **${profile.stage} (${profile.branch})**, here is the honest trade-off:`,
       ``,
+      `- **Why ${lockedPath.title} (${lockedPath.fitScore}% fit) leads right now:** ${lockedPath.whyItFits}`,
       ...others.map(
         (alt) =>
-          `- **Alternative — ${alt.title} (${alt.fitScore}% fit):** ${alt.tagline} _Needs: ${alt.requiredSkills.slice(0, 3).join(', ')}._`,
+          `- **Compared to ${alt.title} (${alt.fitScore}% fit):** ${alt.tagline} _Requires extra focus on ${alt.requiredSkills.slice(0, 3).join(', ')}._`,
       ),
+      `- **Reality Guardrail:** ${lockedPath.antiFitWarning}`,
       ``,
-      `**Human-in-the-Loop Decision:** Unless your core interest shifted, finishing **${targetProject.title}** first compounds your momentum. If you genuinely prefer **${others[0]?.title ?? 'an alternative'}**, use the explicit confirmation button below to switch.`,
+      `> **Mentor Tip:** Switching early resets momentum—finish **${targetProject.title}** first unless your core excitement truly sits in **${comparedAlt?.title ?? 'another track'}** (if so, confirm the switch button below).`,
     ].join('\n');
   }
 
@@ -1318,44 +1614,49 @@ export function generateLocalAgentReply(
     ].join('\n');
   }
 
-  // 5. Weekly Action Plan Quick Action / 7-Day Focus Plan
-  if (intent === 'weekly-plan') {
-    const budget = Math.min(24, Math.max(4, profile.weeklyHours));
-    const learnHours = Math.max(2, Math.round(budget * 0.45));
+  // 5. Weekly Action Plan Quick Action / Custom-Hour Focus Plan
+  if (intent === 'weekly-plan' || requestedHours !== null) {
+    const budget = requestedHours ?? Math.min(24, Math.max(4, profile.weeklyHours));
+    const learnHours = Math.max(1, Math.round(budget * 0.45));
     const buildHours = Math.max(2, budget - learnHours);
     const taskA = topPending[0];
     const taskB = topPending[1];
     const alreadyShowedPlan =
-      lastAssistantText.includes('weekly action plan') || lastAssistantText.includes('7-day plan');
+      requestedHours === null &&
+      (lastAssistantText.includes('weekly action plan') || lastAssistantText.includes('7-day plan'));
 
     if (alreadyShowedPlan && assistantTurnCount > 0) {
       const stretchSkill = readiness.missingSkills[1] ?? readiness.missingSkills[0] ?? lockedPath.requiredSkills[0];
       return [
         `### Week 2 Progression Plan (${budget} hrs/week • ${profile.branch})`,
-        `Building right on top of Week 1—protect your **${profile.stage}** exams while pushing **${lockedPath.title}** forward:`,
+        `Building cleanly on Week 1—protect your **${profile.stage}** coursework while compounding **${lockedPath.title}**:`,
         ``,
-        `- **Days 1–3 (${learnHours}h):** Deepen **${stretchSkill}** via **${nextAltPending?.title ?? 'your next pending checklist lab'}** (~${nextAltPending?.estimatedHours ?? 3}h).`,
-        `- **Days 4–6 (${Math.max(2, buildHours - 1)}h):** Move **${targetProject.title}** to verification: _"${targetProject.buildSteps[targetProject.buildSteps.length - 1]}"_`,
-        `- **Day 7 (1h):** Publish your project README summary, pass 1 Skill Test, and re-check **${rankedOpps[0]?.title ?? 'Opportunity Radar'}**.`,
+        `- **Days 1–3 (${learnHours}h):** Deepen **${stretchSkill}** via **${nextAltPending?.title ?? 'your next pending lab'}** (~${nextAltPending?.estimatedHours ?? 3}h).`,
+        `- **Days 4–6 (${Math.max(2, buildHours - 1)}h):** Push **${targetProject.title}** toward verification: _"${targetProject.buildSteps[targetProject.buildSteps.length - 1]}"_`,
+        `- **Day 7 (1h):** Publish your project README summary, pass 1 Skill Test, and re-check **${rankedOpps[0]?.title ?? 'Discover Opportunities'}**.`,
+        ``,
+        `> **Mentor Tip:** Consistency at ${budget} hrs/week beats a 20-hour weekend cram every single month.`,
       ].join('\n');
     }
 
     return [
       `### Your ${budget}-Hour Weekly Action Plan (${lockedPath.title})`,
-      `Sized to your **${profile.weeklyHours} hrs/week** free time, **${profile.stage} (${profile.branch})** coursework, and gaps (**${readiness.missingSkills.slice(0, 2).join(', ') || 'Verification'}**):`,
+      `Calibrated for **${profile.name}** at **${budget} hrs/week** around **${profile.stage} (${profile.branch})**${customNotesLine}:`,
       ``,
       `- **Days 1–2 (${Math.max(1, Math.round(learnHours / 2))}h):** ${
         taskA
-          ? `Complete **${taskA.title}** (${taskA.skillTag}, ~${taskA.estimatedHours}h) using its curated Study Resources.`
-          : `Pass 1 Skill Readiness Test in Sprint Studio.`
+          ? `Complete **${taskA.title}** (${taskA.skillTag}, ~${taskA.estimatedHours}h) using curated guides in Block 3.`
+          : `Pass 1 Skill Readiness Test in Block 3 (Learn & Upskill).`
       }`,
-      `- **Days 3–4 (${Math.round(buildHours * 0.5)}h):** Execute Steps 1–2 of **${targetProject.title}**: _"${targetProject.buildSteps[0]}"_`,
-      `- **Days 5–6 (${Math.max(1, budget - Math.round(learnHours / 2) - Math.round(buildHours * 0.5) - 1)}h):** ${
+      `- **Days 3–4 (${Math.max(1, Math.round(buildHours * 0.5))}h):** Execute Steps 1–2 of **${targetProject.title}**: _"${targetProject.buildSteps[0]}"_`,
+      `- **Days 5–6 (${Math.max(1, budget - Math.round(learnHours / 2) - Math.max(1, Math.round(buildHours * 0.5)) - 1)}h):** ${
         taskB
-          ? `Tackle **${taskB.title}** (${taskB.skillTag}) and apply it directly inside your mini-project.`
+          ? `Tackle **${taskB.title}** (${taskB.skillTag}) and apply it straight inside your mini-project.`
           : `Finish building **${targetProject.title}** and test edge cases.`
       }`,
-      `- **Day 7 (1h):** Pass a 3-question Skill Test, check off completed items, and review your updated **${rankedOpps[0]?.title ?? 'Opportunity Radar'}** match (${rankedOpps[0]?.matchScore ?? 75}%).`,
+      `- **Day 7 (1h):** Take a 3-question Skill Test, tick completed tasks, and review **${rankedOpps[0]?.title ?? 'top opportunities'}** (${rankedOpps[0]?.matchScore ?? 75}% match).`,
+      ``,
+      `> **Mentor Tip:** Download your Offline Paper Roadmap PDF below if you want to check these off away from screens.`,
     ].join('\n');
   }
 
@@ -1420,16 +1721,17 @@ export function generateLocalAgentReply(
   }
 
   return [
-    `### Coaching on: _"${userPrompt.trim()}"_`,
-    `Synced to **${profile.name}** (**${profile.stage}** • **${profile.branch}** • **${profile.weeklyHours} hrs/wk**) in **${lockedPath.title}** (**${readiness.total}% Ready**):`,
+    `Thinking through _"${userPrompt.trim()}"_ with your **${profile.stage}** (${profile.branch}) schedule in mind:`,
     ``,
-    `- **Live ecosystem snapshot:** ${doneChecklist.length}/${lockedPath.checklist.length} sprint tasks done, ${passedTestsCount} skill test(s) verified, ${shippedProjects.length}/${lockedPath.miniProjects.length} projects finished, ${deliverablesDoneCount}/${totalDeliverablesCount} roadmap deliverables.`,
-    `- **Tailored recommendation:** ${
+    `For your **${lockedPath.title}** track at **${profile.weeklyHours} hrs/week**, the cleanest move right now is ${
       nextTaskFocus
-        ? `Prioritize **${nextTaskFocus.title}** (${nextTaskFocus.skillTag}) first—${nextTaskFocus.whyItMatters.toLowerCase()}`
-        : `All core checklist items are checked—put your ${profile.weeklyHours} hrs/wk into finishing **${targetProject.title}**.`
-    }`,
-    `- **Guardrail & target:** Avoid _${lockedPath.antiFitWarningTitle.replace('12-Month Reality Check: ', '')}_ and build toward **${nextOpp?.title ?? 'your top matched opportunity'}** (${nextOpp?.matchScore ?? 75}% match • ${nextOpp?.deadlineLabel ?? 'Rolling'}).`,
+        ? `focusing on **${nextTaskFocus.title}** (${nextTaskFocus.skillTag}), because ${nextTaskFocus.whyItMatters.toLowerCase()}`
+        : `turning what you've already studied into a finished version of **${targetProject.title}**`
+    }.`,
+    ``,
+    `Pair that with one small practical build step on **${targetProject.title}** (*"${targetProject.buildSteps[focusStepIdx]}"*) instead of chasing _${lockedPath.antiFitWarningTitle.replace('12-Month Reality Check: ', '')}_.`,
+    ``,
+    `> **Mentor Tip:** Once that piece feels solid, it directly boosts your application fit for **${nextOpp?.title ?? 'your top opportunities'}**—and feel free to ask a follow-up if you want to adjust hours or test your understanding.`,
   ].join('\n');
 }
 

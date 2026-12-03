@@ -49,7 +49,7 @@ export const SkillTestsPanel: React.FC<SkillTestsPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-emerald-400/25 bg-slate-900/75 p-5 sm:p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
+      <div className="rounded-2xl border border-emerald-400/25 bg-[#070c18]/72 p-5 sm:p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -86,7 +86,7 @@ export const SkillTestsPanel: React.FC<SkillTestsPanelProps> = ({
           return (
             <article
               key={test.id}
-              className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl transition-all duration-200 ${
+              className={`flex min-w-0 flex-col justify-between rounded-2xl border bg-[#070c18]/70 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.62)] backdrop-blur-[10px] transition-all duration-200 ${
                 verified
                   ? 'border-emerald-400/60 border-t-2 border-t-emerald-400'
                   : 'border-emerald-400/25 border-t-2 border-t-teal-400'

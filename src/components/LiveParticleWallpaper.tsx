@@ -11,7 +11,13 @@ interface OrbitalParticle {
   alpha: number;
 }
 
-export const LiveParticleWallpaper: React.FC = () => {
+interface LiveParticleWallpaperProps {
+  interactive?: boolean;
+}
+
+export const LiveParticleWallpaper: React.FC<LiveParticleWallpaperProps> = ({
+  interactive = false,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -24,6 +30,21 @@ export const LiveParticleWallpaper: React.FC = () => {
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pointer = { x: width * 0.5, y: height * 0.5, active: false };
+
+    const onPointerMove = (e: PointerEvent) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+    };
+    const onPointerLeave = () => {
+      pointer.active = false;
+    };
+
+    if (interactive) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerleave', onPointerLeave);
+    }
 
     const resize = () => {
       width = window.innerWidth;
@@ -117,8 +138,19 @@ export const LiveParticleWallpaper: React.FC = () => {
         const y3d = p.yOffset + Math.sin(p.angle * 2 + tick) * 28 + x3d * p.tilt;
 
         const zPerspective = focal / Math.max(120, focal + z3d + 220);
-        const sx = cx + x3d * zPerspective;
-        const sy = cy + y3d * zPerspective;
+        let sx = cx + x3d * zPerspective;
+        let sy = cy + y3d * zPerspective;
+
+        if (interactive && pointer.active) {
+          const dx = pointer.x - sx;
+          const dy = pointer.y - sy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < 240) {
+            const pull = ((240 - dist) / 240) * 14 * zPerspective;
+            sx += (dx / dist) * pull;
+            sy += (dy / dist) * pull;
+          }
+        }
 
         projected[i] = { x: sx, y: sy, depth: zPerspective, p };
       }
@@ -186,8 +218,12 @@ export const LiveParticleWallpaper: React.FC = () => {
     return () => {
       window.cancelAnimationFrame(animationId);
       window.removeEventListener('resize', resize);
+      if (interactive) {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerleave', onPointerLeave);
+      }
     };
-  }, []);
+  }, [interactive]);
 
   return (
     <canvas

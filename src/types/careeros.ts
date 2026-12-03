@@ -5,14 +5,21 @@
  * @module types/careeros
  */
 
-/** Supported academic year or stage across school and engineering programs. */
+/** Top-level multi-stage application flow step. */
+export type AppFlowStage = 'landing' | 'intake' | 'hub';
+
+/** Supported academic year or stage across school, diploma, UG, PG, and non-traditional tracks. */
 export type StudentStage =
   | 'Class 10 (Stream & Career Discovery)'
   | 'Class 11–12 / Intermediate (MPC / BiPC / MEC)'
+  | 'Diploma / Polytechnic'
   | 'B.Tech 1st Year'
   | 'B.Tech 2nd Year'
   | 'B.Tech 3rd Year'
-  | 'B.Tech 4th Year (Placement & Final Capstone)';
+  | 'B.Tech 4th Year (Placement & Final Capstone)'
+  | 'Undergraduate (B.Sc. / B.Com / BBA / BA / BCA)'
+  | 'Postgraduate (M.Tech / MCA / MBA / M.Sc.)'
+  | 'Skill / Career Switcher / Non-Traditional';
 
 /** Student's preferred weekly pacing and exploration style. */
 export type RiskPacePreference =
@@ -20,20 +27,34 @@ export type RiskPacePreference =
   | 'Balanced Growth'
   | 'Fast-Track & High-Risk';
 
-/** Active top-level workspace view identifier. */
-export type ActiveView = 'dashboard' | 'clarity' | 'studio' | 'radar' | 'agent';
+/** Active top-level workspace view identifier (8-block Career Ecosystem Hub + drill-downs). */
+export type ActiveView =
+  | 'dashboard'
+  | 'clarity'
+  | 'roadmap'
+  | 'studio'
+  | 'showcase'
+  | 'radar'
+  | 'identity'
+  | 'jobs'
+  | 'agent';
 
-/** Student profile captured in Clarity & Roadmap and synced across all views. */
+/** Student profile captured in intake/editor and synced across all 8 ecosystem blocks. */
 export interface StudentProfile {
   name: string;
   stage: StudentStage;
   branch: string;
+  yearOrSemester?: string;
   interests: string[];
   strengths: string[];
   currentSkills: string[];
   weeklyHours: number;
   riskPreference: RiskPacePreference;
+  budgetConstraint?: string;
+  targetMode?: string;
+  targetTimeline?: string;
   goalNote: string;
+  customDetails?: string[];
 }
 
 /** Single milestone phase within a 4-step career roadmap. */
@@ -126,7 +147,17 @@ export interface CareerPathOption {
 }
 
 /** Category of external student opportunity surfaced in Opportunity Radar. */
-export type OpportunityType = 'Hackathon' | 'Internship' | 'Fellowship' | 'Skill Challenge';
+export type OpportunityType =
+  | 'Hackathon'
+  | 'Buildathon'
+  | 'Ideathon'
+  | 'Internship'
+  | 'Fellowship'
+  | 'Workshop'
+  | 'Skill Challenge';
+
+/** Application tracking lifecycle stage in Block 7 (Get Internships & Jobs). */
+export type ApplicationStatus = 'None' | 'Saved' | 'Applied' | 'Interview' | 'Offer';
 
 /** Catalog template describing an opportunity before live readiness scoring. */
 export interface OpportunityTemplate {
@@ -144,6 +175,7 @@ export interface OpportunityTemplate {
   baseSummary: string;
   focusSkills: string[];
   requiresProjectProof: boolean;
+  eligibilityNote?: string;
 }
 
 /** Opportunity enriched with live student match %, readiness tier, and prep actions. */
@@ -218,6 +250,11 @@ export type AgentActionButton =
       kind: 'send-prompt';
       prompt: string;
       intentMode?: AgentIntentMode;
+    }
+  | {
+      id: string;
+      label: string;
+      kind: 'download-paper-pdf';
     };
 
 /** Single chat message in the persistent AI Career Agent conversation. */
@@ -229,6 +266,8 @@ export interface AgentMessage {
   mode: 'local' | 'gemini';
   intentMode?: AgentIntentMode;
   actions?: AgentActionButton[];
+  followUps?: string[];
+  isStreaming?: boolean;
 }
 
 /** Static blueprint definition expanded into personalized paths by the local engine. */
@@ -283,6 +322,7 @@ export interface PathBlueprint {
 
 /** Complete persisted application state for CareerSort. */
 export interface CareerOSState {
+  flowStage?: AppFlowStage;
   profile: StudentProfile;
   paths: CareerPathOption[];
   lockedPathId: string | null;
@@ -291,6 +331,11 @@ export interface CareerOSState {
   shippedProjectIds: string[];
   completedProjectSteps: string[];
   verifiedSkillTests: Record<string, VerifiedTestRecord>;
+  trackedOpportunityIds?: string[];
+  appliedJobIds?: string[];
+  jobStatuses?: Record<string, ApplicationStatus>;
+  jobReminders?: string[];
+  identityChecklistIds?: string[];
   agentMessages: AgentMessage[];
   activeView: ActiveView;
   viewHistory: ActiveView[];

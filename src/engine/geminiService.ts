@@ -1,6 +1,7 @@
 /**
- * Client-side Gemini 2.5 Flash service for enriching career paths and running
- * state-aware AI Career Agent conversations when the user supplies an API key.
+ * Client-side Gemini AI Career Mentor & Path Enrichment service.
+ * Uses active Gemini 3.8 Flash (with automatic fallback to Gemini 3.5 Flash-Lite)
+ * and real-time SSE streaming via `streamGenerateContent?alt=sse`.
  *
  * @module engine/geminiService
  */
@@ -14,8 +15,13 @@ import {
   StudentProfile,
 } from '../types/careeros';
 
-const GEMINI_API_BASE =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+/** Primary active Gemini model for streaming mentoring and path enrichment. */
+export const GEMINI_PRIMARY_MODEL = 'gemini-3.8-flash';
+
+/** Automatic fallback Gemini model if the primary model returns unavailable/quota error. */
+export const GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** LocalStorage key holding the user's optional Gemini API key. */
 export const GEMINI_KEY_STORAGE = 'careeros_gemini_api_key';
@@ -55,15 +61,36 @@ interface GeminiResponsePayload {
   };
 }
 
-async function callGemini(
+/** Extracts progressive text delta from a single Gemini SSE `data: ...` line. */
+export function extractTextFromSseChunk(rawLine: string): string | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed.startsWith('data:')) return null;
+  const jsonText = trimmed.slice(5).trim();
+  if (!jsonText || jsonText === '[DONE]') return null;
+  try {
+    const parsed = JSON.parse(jsonText) as GeminiResponsePayload;
+    const text = parsed.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? '')
+      .join('');
+    return text ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+async function callGeminiWithModel(
+  model: string,
   apiKey: string,
   body: Record<string, unknown>,
 ): Promise<string> {
-  const res = await fetch(`${GEMINI_API_BASE}?key=${encodeURIComponent(apiKey.trim())}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  const res = await fetch(
+    `${GEMINI_API_ROOT}/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
 
   const data = (await res.json()) as GeminiResponsePayload;
   if (!res.ok) {
@@ -77,6 +104,17 @@ async function callGemini(
   return text;
 }
 
+async function callGemini(
+  apiKey: string,
+  body: Record<string, unknown>,
+): Promise<string> {
+  try {
+    return await callGeminiWithModel(GEMINI_PRIMARY_MODEL, apiKey, body);
+  } catch {
+    return callGeminiWithModel(GEMINI_FALLBACK_MODEL, apiKey, body);
+  }
+}
+
 interface EnrichedPathSnippet {
   id: string;
   fitScore: number;
@@ -87,7 +125,7 @@ interface EnrichedPathSnippet {
 }
 
 /**
- * Enriches locally generated career path recommendations using Gemini 2.5 Flash
+ * Enriches locally generated career path recommendations using Gemini 3.8 Flash
  * while preserving underlying roadmap structure and project schemas.
  */
 export async function enrichCareerPathsWithGemini(
@@ -162,19 +200,16 @@ export async function enrichCareerPathsWithGemini(
 }
 
 /**
- * Queries Gemini 2.5 Flash for dynamic AI Career Agent coaching using the
- * live student state snapshot, active intent mode, and full conversation history.
+ * Builds the grounded Personal AI Career Mentor system instruction containing
+ * live student profile context, custom details, path progress, tests, and radar matches.
  */
-export async function askGeminiCareerAgent(
-  apiKey: string,
-  userPrompt: string,
+export function buildMentorSystemInstruction(
   state: CareerOSState,
   readiness: ReadinessBreakdown,
   alerts: ProactiveAlert[],
-  explicitIntent?: AgentIntentMode,
-): Promise<string> {
+  activeIntentMode: AgentIntentMode,
+): string {
   const lockedPath = state.paths.find((p) => p.id === state.lockedPathId) ?? null;
-  const activeIntentMode = detectAgentIntent(userPrompt, explicitIntent);
   const topOpportunities = rankOpportunities(
     state.profile,
     lockedPath,
@@ -232,12 +267,41 @@ export async function askGeminiCareerAgent(
         }
       : null,
     verifiedSkillTests: Object.values(state.verifiedSkillTests),
+    trackedOpportunitiesCount: (state.trackedOpportunityIds ?? []).length,
+    appliedJobsCount: (state.appliedJobIds ?? []).length,
     topOpportunities,
     readinessBreakdown: readiness,
     proactiveBottleneckAlerts: alerts.map((a) => `${a.title}: ${a.message}`),
   };
 
-  // Avoid duplicating the latest user prompt if already pushed onto state.agentMessages
+  const intentGuidance: Record<AgentIntentMode, string> = {
+    'weekly-plan':
+      'INTENT = Weekly Action Plan: Build a realistic day-by-day / block-by-block schedule sized strictly to studentProfile.weeklyHours while respecting their academic stage/branch exams and missingSkills.',
+    'opportunity-alerts':
+      'INTENT = Opportunity Radar & Alerts: Highlight top matched hackathons/internships/fellowships with matchScore, readinessStatus, deadlineLabel, and concrete prep steps.',
+    'ecosystem-sync':
+      'INTENT = Progress & Ecosystem Sync: Summarize live progress across Discover, Roadmap deliverables, Learning sprints, Skill Tests, Projects, and Radar matches, then name the #1 highest-leverage bottleneck.',
+    'career-coach':
+      'INTENT = Career & Identity Coach: Help refine path trade-offs, write tailored resume/portfolio bullets from real projects, or run branch-specific mock interview questions.',
+    general:
+      'INTENT = Senior Career Mentor: Answer the student’s exact prompt with honest trade-offs, concrete next actions, and genuine empathy for their current stage.',
+  };
+
+  return [
+    `You are the CareerSort Personal AI Career Mentor — an encouraging, sharp senior engineer and career coach.`,
+    `Tone: Warm, grounded, honest about trade-offs, and tailored specifically to the student's education stage (${state.profile.stage}), branch (${state.profile.branch}), custom notes, and weekly hours (${state.profile.weeklyHours}h/wk). Never use generic boilerplate.`,
+    `Format cleanly with ### headings, **bold key takeaways**, bullet/numbered plans, and a concise > Mentor Tip callout.`,
+    `RULES:`,
+    `1. Adapt every turn to the live student snapshot AND full conversation history. Vary structure across turns.`,
+    `2. ${intentGuidance[activeIntentMode]}`,
+    `3. Respect user agency (Human-in-the-Loop): Propose path switches or module jumps clearly; never claim you silently mutated their roadmap.`,
+    ``,
+    `LIVE CAREERSORT STUDENT SNAPSHOT:`,
+    JSON.stringify(contextSnapshot, null, 2),
+  ].join('\n');
+}
+
+function buildConversationContents(state: CareerOSState, userPrompt: string) {
   const priorMessages =
     state.agentMessages.length > 0 &&
     state.agentMessages[state.agentMessages.length - 1].role === 'user' &&
@@ -245,47 +309,173 @@ export async function askGeminiCareerAgent(
       ? state.agentMessages.slice(0, -1)
       : state.agentMessages;
 
-  // Pass full conversation history so evolving goals and follow-ups stay coherent
-  const conversationHistory = priorMessages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
+  // Exclude empty streaming placeholder bubbles if present
+  const cleaned = priorMessages.filter((m) => m.content.trim().length > 0);
 
-  const intentGuidance: Record<AgentIntentMode, string> = {
-    'weekly-plan':
-      'INTENT = Weekly Action Plan: Output a day-by-day / block-by-block schedule sized strictly to studentProfile.weeklyHours while respecting their academic stage/branch subjects and missingSkills.',
-    'opportunity-alerts':
-      'INTENT = Opportunity Radar & Alerts: Surface top matched opportunities with matchScore, eligibility/readinessStatus, deadlineLabel, active bottleneck alerts, and concrete prep moves before submitting.',
-    'ecosystem-sync':
-      'INTENT = Progress & Ecosystem Sync: Summarize live status across Clarity & Roadmap deliverables, Sprint tasks, Skill Tests, Proof Projects, and Radar matches, then isolate the single highest-leverage bottleneck right now.',
-    'career-coach':
-      'INTENT = Career & Identity Coach: Help refine path direction (including comparing alternatives if asked), write tailored resume/portfolio bullets from their projects, or run branch-specific interview/viva prep.',
-    general:
-      'INTENT = Contextual Co-Pilot: Answer the exact user prompt directly from live state and prior turns.',
+  return [
+    ...cleaned.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    })),
+    { role: 'user', parts: [{ text: userPrompt }] },
+  ];
+}
+
+async function streamModelSse(
+  model: string,
+  apiKey: string,
+  payload: Record<string, unknown>,
+  onChunk: (chunk: string, accumulated: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const res = await fetch(
+    `${GEMINI_API_ROOT}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey.trim())}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+
+  if (!res.ok) {
+    let errDetail = `Gemini streaming returned HTTP ${res.status}`;
+    try {
+      const errJson = (await res.json()) as GeminiResponsePayload;
+      if (errJson.error?.message) errDetail = errJson.error.message;
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(errDetail);
+  }
+
+  if (!res.body) {
+    throw new Error('ReadableStream unavailable in this browser.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let accumulated = '';
+
+  while (true) {
+    if (signal?.aborted) {
+      await reader.cancel();
+      break;
+    }
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+
+    for (const line of lines) {
+      const piece = extractTextFromSseChunk(line);
+      if (piece) {
+        accumulated += piece;
+        onChunk(piece, accumulated);
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    const trailing = extractTextFromSseChunk(buffer);
+    if (trailing) {
+      accumulated += trailing;
+      onChunk(trailing, accumulated);
+    }
+  }
+
+  if (!accumulated.trim() && !signal?.aborted) {
+    throw new Error('Gemini stream completed without text.');
+  }
+
+  return accumulated;
+}
+
+/**
+ * Streams a live AI Career Mentor response using Gemini 3.8 Flash SSE, automatically
+ * falling back to Gemini 3.5 Flash-Lite on model unavailability or non-abort failure.
+ */
+export async function streamGeminiCareerMentor(params: {
+  apiKey: string;
+  userPrompt: string;
+  state: CareerOSState;
+  readiness: ReadinessBreakdown;
+  alerts: ProactiveAlert[];
+  explicitIntent?: AgentIntentMode;
+  signal?: AbortSignal;
+  onChunk: (chunk: string, accumulated: string) => void;
+}): Promise<{ text: string; modelUsed: string }> {
+  const {
+    apiKey,
+    userPrompt,
+    state,
+    readiness,
+    alerts,
+    explicitIntent,
+    signal,
+    onChunk,
+  } = params;
+
+  const activeIntentMode = detectAgentIntent(userPrompt, explicitIntent);
+  const systemInstruction = buildMentorSystemInstruction(
+    state,
+    readiness,
+    alerts,
+    activeIntentMode,
+  );
+  const payload = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents: buildConversationContents(state, userPrompt),
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 900,
+    },
   };
 
-  const systemInstruction = [
-    `You are the CareerSort AI Career Agent (Persistent Co-Pilot).`,
-    `Mission: guide the student from career confusion to clarity with grounded, proof-of-work focused next steps.`,
-    `CRITICAL RULES:`,
-    `1. Adapt every turn to the live student snapshot AND full conversation history. Vary headings, structure, and tactical angle on every turn—never repeat earlier phrasing or generic boilerplate.`,
-    `2. ${intentGuidance[activeIntentMode]}`,
-    `3. Human-in-the-Loop control: Never claim you silently changed their locked path or state; instead frame recommendations clearly so the student can click the confirmation/navigation buttons rendered below your message.`,
-    ``,
-    `LIVE CAREERSORT STATE:`,
-    JSON.stringify(contextSnapshot, null, 2),
-  ].join('\n');
+  try {
+    const text = await streamModelSse(GEMINI_PRIMARY_MODEL, apiKey, payload, onChunk, signal);
+    return { text, modelUsed: GEMINI_PRIMARY_MODEL };
+  } catch (err) {
+    if ((err instanceof Error && err.name === 'AbortError') || signal?.aborted) {
+      throw err;
+    }
+    const text = await streamModelSse(GEMINI_FALLBACK_MODEL, apiKey, payload, onChunk, signal);
+    return { text, modelUsed: GEMINI_FALLBACK_MODEL };
+  }
+}
+
+/**
+ * Queries Gemini 3.8 Flash (non-streaming convenience wrapper) using the
+ * live student state snapshot, active intent mode, and full conversation history.
+ */
+export async function askGeminiCareerAgent(
+  apiKey: string,
+  userPrompt: string,
+  state: CareerOSState,
+  readiness: ReadinessBreakdown,
+  alerts: ProactiveAlert[],
+  explicitIntent?: AgentIntentMode,
+): Promise<string> {
+  const activeIntentMode = detectAgentIntent(userPrompt, explicitIntent);
+  const systemInstruction = buildMentorSystemInstruction(
+    state,
+    readiness,
+    alerts,
+    activeIntentMode,
+  );
 
   return callGemini(apiKey, {
     systemInstruction: { parts: [{ text: systemInstruction }] },
-    contents: [
-      ...conversationHistory,
-      { role: 'user', parts: [{ text: userPrompt }] },
-    ],
+    contents: buildConversationContents(state, userPrompt),
     generationConfig: {
       temperature: 0.7,
-      maxOutputTokens: 850,
+      maxOutputTokens: 900,
     },
   });
 }
-

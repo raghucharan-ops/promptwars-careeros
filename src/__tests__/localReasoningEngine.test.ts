@@ -254,5 +254,26 @@ describe('localReasoningEngine', () => {
       expect(right.firstStepActions.length).toBe(2);
     }
   });
+
+  it('supports Diploma, UG, PG, and Custom/Career Switcher profiles seamlessly', () => {
+    const customStages: Array<[StudentProfile['stage'], string]> = [
+      ['Diploma / Polytechnic', 'Diploma in Electronics & Communication (ECE)'],
+      ['Undergraduate (B.Sc. / B.Com / BBA / BA / BCA)', 'BCA / B.Sc. Computer Science & IT'],
+      ['Postgraduate (M.Tech / MCA / MBA / M.Sc.)', 'MBA / PGDM Product, Analytics & Management'],
+      ['Skill / Career Switcher / Non-Traditional', 'Custom Quantum & Data Engineering'],
+    ];
+
+    for (const [stage, branch] of customStages) {
+      const profile: StudentProfile = {
+        ...INITIAL_BLANK_PROFILE,
+        stage,
+        branch,
+        customDetails: ['Targeting remote fellowships', 'Free resources only'],
+      };
+      const paths = generateLocalCareerPaths(profile);
+      expect(paths).toHaveLength(3);
+      expect(paths[0].checklist.length).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 

@@ -78,7 +78,7 @@ export const PathComparisonCard: React.FC<PathComparisonCardProps> = ({
   return (
     <section
       aria-label="Compare 2 Paths Side-by-Side"
-      className="rounded-2xl border border-sky-400/25 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl"
+      className="rounded-2xl border border-sky-400/25 bg-[#070c18]/72 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-[10px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-sky-400/15 pb-4">
         <div>

@@ -1,12 +1,16 @@
 import React from 'react';
-import { ArrowLeft, Home } from 'lucide-react';
+import { ArrowLeft, Home, SlidersHorizontal } from 'lucide-react';
 import { ActiveView } from '../types/careeros';
 
 export const VIEW_LABELS: Record<ActiveView, string> = {
-  dashboard: 'Dashboard',
-  clarity: 'Clarity & Roadmap',
-  studio: 'Sprint & Proof Studio',
-  radar: 'Opportunity Radar',
+  dashboard: '8 Blocks',
+  clarity: 'Discover Your Career',
+  roadmap: 'Build Your Career Roadmap',
+  studio: 'Learn & Upskill',
+  showcase: 'Build & Showcase',
+  radar: 'Discover Opportunities',
+  identity: 'Build Professional Identity',
+  jobs: 'Get Internships & Jobs',
   agent: 'AI Career Agent',
 };
 
@@ -16,6 +20,7 @@ interface SubViewNavBarProps {
   badgeClassName: string;
   onGoBack: () => void;
   onGoDashboard: () => void;
+  onEditProfile?: () => void;
 }
 
 export const SubViewNavBar: React.FC<SubViewNavBarProps> = ({
@@ -24,11 +29,12 @@ export const SubViewNavBar: React.FC<SubViewNavBarProps> = ({
   badgeClassName,
   onGoBack,
   onGoDashboard,
+  onEditProfile,
 }) => {
-  const prevLabel = VIEW_LABELS[previousView] ?? 'Dashboard';
+  const prevLabel = VIEW_LABELS[previousView] ?? '8 Blocks';
 
   return (
-    <div className="no-print print:hidden flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/65 px-4 py-2.5 backdrop-blur-md">
+    <div className="no-print print:hidden flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#070c18]/68 px-4 py-2.5 backdrop-blur-[10px]">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -39,14 +45,27 @@ export const SubViewNavBar: React.FC<SubViewNavBarProps> = ({
           Back to {prevLabel}
         </button>
 
-        <button
-          type="button"
-          onClick={onGoDashboard}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/50 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-white/30 hover:text-white cursor-pointer"
-        >
-          <Home className="h-3.5 w-3.5" />
-          Dashboard
-        </button>
+        {previousView !== 'dashboard' && (
+          <button
+            type="button"
+            onClick={onGoDashboard}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/50 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-white/30 hover:text-white cursor-pointer"
+          >
+            <Home className="h-3.5 w-3.5" />
+            8 Blocks
+          </button>
+        )}
+
+        {onEditProfile && (
+          <button
+            type="button"
+            onClick={onEditProfile}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:border-sky-400/45 cursor-pointer"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Edit Profile
+          </button>
+        )}
       </div>
 
       <span
