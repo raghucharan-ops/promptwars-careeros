@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { FIRST_YEAR_CSE_PRESET } from '../data/careerCatalog';
 import * as paperRoadmapPdfModule from '../engine/paperRoadmapPdf';
@@ -19,6 +19,10 @@ function enterHubFromLanding() {
 describe('CareerSort multi-stage ecosystem integration tests', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders minimalist landing entry first without dashboard clutter, and shows Resume Hub only if saved profile exists', () => {
@@ -271,5 +275,65 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /New Chat/i }));
     expect(screen.getByText(/Mentor Quick-Start/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Aarav Sharma/i).length).toBeGreaterThanOrEqual(1);
+  }, 15000);
+
+  it('connects inline AQ. key inside Block 8 and falls back directly to browser Gemini REST when /api/chat returns 404', async () => {
+    const encoder = new TextEncoder();
+    const directSse = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'I am Gemini 2.5 Flash running live from your browser fallback!' }] } }],
+            })}\n\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/chat') {
+        return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
+      }
+      if (url.includes('streamGenerateContent?alt=sse')) {
+        return new Response(directSse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+      // enrichCareerPathsWithGemini call triggered on key save
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '[]' }] } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    enterHubFromLanding();
+    fireEvent.click(screen.getByRole('button', { name: /Save & Enter CareerSort Hub/i }));
+    clickHubBlock('Your personal AI career agent');
+
+    const keyInput = await screen.findByPlaceholderText(/Paste Gemini API Key \(AQ\.\.\. or AIza\.\.\.\)/i);
+    fireEvent.change(keyInput, { target: { value: 'AQ.InlineBrowserKey12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /Connect Gemini/i }));
+
+    expect(screen.getByText(/GEMINI 2\.5 FLASH • LIVE/i)).toBeInTheDocument();
+
+    const chatInput = screen.getByPlaceholderText(/Ask your mentor/i);
+    fireEvent.change(chatInput, { target: { value: 'who are you' } });
+    fireEvent.submit(chatInput.closest('form')!);
+
+    expect(
+      await screen.findByText(/I am Gemini 2\.5 Flash running live from your browser fallback!/i, {}, { timeout: 6000 }),
+    ).toBeInTheDocument();
+
+    expect(fetchMock.mock.calls.some((c) => String(c[0]) === '/api/chat')).toBe(true);
+    expect(
+      fetchMock.mock.calls.some((c) =>
+        String(c[0]).includes('gemini-2.5-flash:streamGenerateContent?alt=sse'),
+      ),
+    ).toBe(true);
   }, 15000);
 });

@@ -657,7 +657,7 @@ export const App: React.FC = () => {
     setGeminiKey(newKey);
     setGeminiError(null);
     if (newKey.trim()) {
-      showToast('Gemini 3.8 Flash Mentor enabled (stored only in localStorage).');
+      showToast('Gemini 2.5 Flash Live enabled (stored only in localStorage).');
       void runGeminiPathEnrichment(newKey, state.profile, state.paths);
     } else {
       showToast('Switched to Built-In Career Mentor.');
@@ -1413,11 +1413,13 @@ export const App: React.FC = () => {
                   messages={state.agentMessages}
                   hasGeminiKey={Boolean(getEffectiveClientGeminiKey(geminiKey))}
                   isGeminiLive={isBackendGeminiLive}
+                  geminiError={geminiError}
                   isReplying={isAgentReplying}
                   onSendMessage={(p, intent) => void handleSendAgentMessage(p, intent)}
                   onStopGenerating={handleStopAgentGeneration}
                   onExecuteAction={handleExecuteAgentAction}
                   onClearChat={handleClearAgentChat}
+                  onSaveGeminiKey={handleSaveGeminiKey}
                   onNavigate={navigateTo}
                   previousView={previousView}
                   onGoBack={goBack}

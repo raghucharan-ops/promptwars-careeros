@@ -376,6 +376,11 @@ async function consumeSseResponse(
     throw new Error('ReadableStream unavailable in this browser.');
   }
 
+  const contentType = res.headers.get('content-type') ?? '';
+  if (contentType.includes('text/html')) {
+    throw new Error('Backend /api/chat returned HTML instead of an SSE stream.');
+  }
+
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
