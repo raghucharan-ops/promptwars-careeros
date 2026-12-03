@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import chatApiHandler from '../../api/chat';
 import { FIRST_YEAR_CSE_PRESET } from '../data/careerCatalog';
 import {
   buildMentorSystemInstruction,
   extractTextFromSseChunk,
   GEMINI_FALLBACK_MODEL,
   GEMINI_PRIMARY_MODEL,
+  getEffectiveClientGeminiKey,
+  isValidGeminiApiKey,
+  normalizeGeminiApiKey,
   streamGeminiCareerMentor,
+  streamViaBackendChatApi,
 } from '../engine/geminiService';
 import {
   buildMentorQuickStarters,
@@ -45,9 +50,9 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses active Gemini 3.8 / 3.5 model IDs and parses SSE chunks cleanly', () => {
-    expect(GEMINI_PRIMARY_MODEL).toBe('gemini-3.8-flash');
-    expect(GEMINI_FALLBACK_MODEL).toBe('gemini-3.5-flash-lite');
+  it('uses active Gemini 2.5 model IDs and parses SSE chunks cleanly', () => {
+    expect(GEMINI_PRIMARY_MODEL).toBe('gemini-2.5-flash');
+    expect(GEMINI_FALLBACK_MODEL).toBe('gemini-2.5-flash-lite');
 
     const chunkLine = `data: ${JSON.stringify({
       candidates: [{ content: { parts: [{ text: 'Focus on TypeScript first.' }] } }],
@@ -219,5 +224,138 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     );
     expect(seen.length).toBe(2);
     expect(seen[1].length).toBeGreaterThan(seen[0].length);
+  });
+
+  it('accepts modern AQ. Gemini keys as well as AIza keys with whitespace trimming', () => {
+    expect(normalizeGeminiApiKey('  AQ.Ab8RN6MockAuthKey123  ')).toBe('AQ.Ab8RN6MockAuthKey123');
+    expect(isValidGeminiApiKey('  AQ.Ab8RN6MockAuthKey123  ')).toBe(true);
+    expect(isValidGeminiApiKey('AIzaSyMockClassicKey12345')).toBe(true);
+    expect(isValidGeminiApiKey('short')).toBe(false);
+  });
+
+  it('streams via /api/chat backend route using process.env.GEMINI_API_KEY or AQ. x-gemini-api-key override', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'AQ.ServerEnvKey123456');
+
+    const healthRes = await chatApiHandler(new Request('http://localhost/api/chat', { method: 'GET' }));
+    expect(healthRes.status).toBe(200);
+    const healthJson = (await healthRes.json()) as { ok: boolean; configured: boolean; model: string };
+    expect(healthJson).toEqual({ ok: true, configured: true, model: 'gemini-2.5-flash' });
+
+    const encoder = new TextEncoder();
+    const upstreamSse = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'I am your CareerSort Gemini 3.8 mentor!' }] } }],
+            })}\n\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const upstreamFetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(upstreamSse, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+    vi.stubGlobal('fetch', upstreamFetchMock);
+
+    const state = buildSampleState();
+    const apiRes = await chatApiHandler(
+      new Request('http://localhost/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-gemini-api-key': '  AQ.ClientOverrideKey999  ',
+        },
+        body: JSON.stringify({
+          userPrompt: 'who are you',
+          state: { profile: state.profile, paths: state.paths, lockedPathId: state.lockedPathId },
+          readiness: { total: 42 },
+        }),
+      }),
+    );
+
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.headers.get('x-gemini-model')).toBe('gemini-2.5-flash');
+    expect(upstreamFetchMock).toHaveBeenCalledTimes(1);
+    const [upstreamUrl, upstreamInit] = upstreamFetchMock.mock.calls[0] as [string, RequestInit];
+    expect(upstreamUrl).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+    );
+    const headers = upstreamInit.headers as Record<string, string>;
+    expect(headers['x-goog-api-key']).toBe('AQ.ClientOverrideKey999');
+    expect(String(upstreamInit.body)).toContain(state.profile.name);
+    expect(String(upstreamInit.body)).toContain(state.profile.stage);
+
+    // Verify client helper streams cleanly from /api/chat
+    const clientSse = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'Hello ' }] } }],
+            })}\n\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'Aarav!' }] } }],
+            })}\n\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+    const clientFetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(clientSse, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'x-gemini-model': 'gemini-2.5-flash',
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', clientFetchMock);
+
+    const chunks: string[] = [];
+    const readiness = computeReadiness(
+      state.profile,
+      state.paths[0],
+      state.completedChecklistIds,
+      state.completedDeliverableKeys,
+      state.shippedProjectIds,
+      state.completedProjectSteps,
+      state.verifiedSkillTests,
+    );
+    const res = await streamViaBackendChatApi({
+      apiKey: 'AQ.ClientOverrideKey999',
+      userPrompt: 'who are you',
+      state,
+      readiness,
+      alerts: [],
+      onChunk: (_c, acc) => chunks.push(acc),
+    });
+
+    expect(clientFetchMock).toHaveBeenCalledWith(
+      '/api/chat',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-gemini-api-key': 'AQ.ClientOverrideKey999' }),
+      }),
+    );
+    expect(chunks).toEqual(['Hello ', 'Hello Aarav!']);
+    expect(res.text).toBe('Hello Aarav!');
+
+    // Verify local Vite env key fallback (`VITE_GEMINI_API_KEY`) works when no user key is saved
+    vi.stubEnv('VITE_GEMINI_API_KEY', '  AQ.LocalViteEnvKey777  ');
+    expect(getEffectiveClientGeminiKey('')).toBe('AQ.LocalViteEnvKey777');
+    expect(getEffectiveClientGeminiKey('AIzaUserSavedKey')).toBe('AIzaUserSavedKey');
+
+    vi.unstubAllEnvs();
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Client-side Gemini AI Career Mentor & Path Enrichment service.
- * Uses active Gemini 3.8 Flash (with automatic fallback to Gemini 3.5 Flash-Lite)
+ * Uses active Gemini 2.5 Flash (with automatic fallback to Gemini 2.5 Flash-Lite)
  * and real-time SSE streaming via `streamGenerateContent?alt=sse`.
  *
  * @module engine/geminiService
@@ -16,29 +16,62 @@ import {
 } from '../types/careeros';
 
 /** Primary active Gemini model for streaming mentoring and path enrichment. */
-export const GEMINI_PRIMARY_MODEL = 'gemini-3.8-flash';
+export const GEMINI_PRIMARY_MODEL = 'gemini-2.5-flash';
 
 /** Automatic fallback Gemini model if the primary model returns unavailable/quota error. */
-export const GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
 
 const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** LocalStorage key holding the user's optional Gemini API key. */
 export const GEMINI_KEY_STORAGE = 'careeros_gemini_api_key';
 
+/** Normalizes an optional Gemini API key by trimming leading/trailing whitespace. */
+export function normalizeGeminiApiKey(key: string): string {
+  return key.trim();
+}
+
+/**
+ * Validates a Gemini API key without restricting to legacy `AIza` keys—
+ * explicitly accepts modern Google AI Studio `AQ.` keys as well as `AIza` tokens.
+ */
+export function isValidGeminiApiKey(key: string): boolean {
+  const clean = normalizeGeminiApiKey(key);
+  if (clean.length < 10 || /\s/.test(clean)) return false;
+  return clean.startsWith('AQ.') || clean.startsWith('AIza') || clean.length >= 16;
+}
+
 /** Retrieves the persisted Gemini API key from browser localStorage, or an empty string. */
 export function getSavedGeminiKey(): string {
   try {
-    return localStorage.getItem(GEMINI_KEY_STORAGE) ?? '';
+    return (localStorage.getItem(GEMINI_KEY_STORAGE) ?? '').trim();
   } catch {
     return '';
   }
 }
 
+/** Reads optional `import.meta.env.VITE_GEMINI_API_KEY` configured for local Vite runs. */
+export function getEnvGeminiKey(): string {
+  try {
+    const raw = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
+    return normalizeGeminiApiKey(raw ?? '');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Returns the effective client-side Gemini API key: user's saved key in localStorage first,
+ * falling back to `import.meta.env.VITE_GEMINI_API_KEY`.
+ */
+export function getEffectiveClientGeminiKey(savedKey = getSavedGeminiKey()): string {
+  return normalizeGeminiApiKey(savedKey) || getEnvGeminiKey();
+}
+
 /** Saves or clears the user's optional Gemini API key in browser localStorage. */
 export function saveGeminiKey(key: string): void {
   try {
-    const trimmed = key.trim();
+    const trimmed = normalizeGeminiApiKey(key);
     if (trimmed) {
       localStorage.setItem(GEMINI_KEY_STORAGE, trimmed);
     } else {
@@ -83,14 +116,15 @@ async function callGeminiWithModel(
   apiKey: string,
   body: Record<string, unknown>,
 ): Promise<string> {
-  const res = await fetch(
-    `${GEMINI_API_ROOT}/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+  const cleanKey = normalizeGeminiApiKey(apiKey);
+  const res = await fetch(`${GEMINI_API_ROOT}/${model}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': cleanKey,
     },
-  );
+    body: JSON.stringify(body),
+  });
 
   const data = (await res.json()) as GeminiResponsePayload;
   if (!res.ok) {
@@ -288,9 +322,10 @@ export function buildMentorSystemInstruction(
   };
 
   return [
-    `You are the CareerSort Personal AI Career Mentor — an encouraging, sharp senior engineer and career coach.`,
-    `Tone: Warm, grounded, honest about trade-offs, and tailored specifically to the student's education stage (${state.profile.stage}), branch (${state.profile.branch}), custom notes, and weekly hours (${state.profile.weeklyHours}h/wk). Never use generic boilerplate.`,
-    `Format cleanly with ### headings, **bold key takeaways**, bullet/numbered plans, and a concise > Mentor Tip callout.`,
+    `You are CareerSort's intelligent AI assistant powered live by Gemini 2.5 Flash.`,
+    `Tone: Conversational, warm, sharp, and grounded—tailored to the student's education stage (${state.profile.stage}), branch (${state.profile.branch}), custom notes, and weekly hours (${state.profile.weeklyHours}h/wk).`,
+    `Answer ANY prompt directly and naturally like Gemini—including general knowledge (like prices or tech facts), identity questions ("who are you"), coding or subject concepts, emotional check-ins, stream choices (Class 10–12), engineering skills, hackathons, and interview prep—connecting back to their CareerSort blocks when helpful.`,
+    `Format cleanly with ### headings, **bold key takeaways**, bullet/numbered plans, and concise tips.`,
     `RULES:`,
     `1. Adapt every turn to the live student snapshot AND full conversation history. Vary structure across turns.`,
     `2. ${intentGuidance[activeIntentMode]}`,
@@ -321,26 +356,11 @@ function buildConversationContents(state: CareerOSState, userPrompt: string) {
   ];
 }
 
-async function streamModelSse(
-  model: string,
-  apiKey: string,
-  payload: Record<string, unknown>,
+async function consumeSseResponse(
+  res: Response,
   onChunk: (chunk: string, accumulated: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const res = await fetch(
-    `${GEMINI_API_ROOT}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey.trim())}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-      },
-      body: JSON.stringify(payload),
-      signal,
-    },
-  );
-
   if (!res.ok) {
     let errDetail = `Gemini streaming returned HTTP ${res.status}`;
     try {
@@ -395,6 +415,117 @@ async function streamModelSse(
   }
 
   return accumulated;
+}
+
+async function streamModelSse(
+  model: string,
+  apiKey: string,
+  payload: Record<string, unknown>,
+  onChunk: (chunk: string, accumulated: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const cleanKey = normalizeGeminiApiKey(apiKey);
+  const res = await fetch(`${GEMINI_API_ROOT}/${model}:streamGenerateContent?alt=sse`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      'x-goog-api-key': cleanKey,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  return consumeSseResponse(res, onChunk, signal);
+}
+
+/**
+ * Checks whether the `/api/chat` serverless route has a live server `GEMINI_API_KEY` configured.
+ */
+export async function checkBackendChatHealth(): Promise<{ configured: boolean; model?: string }> {
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return { configured: false };
+    const ct = res.headers.get('content-type') ?? '';
+    if (!ct.includes('application/json')) return { configured: false };
+    const data = (await res.json()) as { ok?: boolean; configured?: boolean; model?: string };
+    return { configured: Boolean(data.ok && data.configured), model: data.model };
+  } catch {
+    return { configured: false };
+  }
+}
+
+/**
+ * Streams a live AI Career Mentor response via `/api/chat` first (reading `process.env.GEMINI_API_KEY`
+ * on the server or optional client `x-gemini-api-key` header).
+ */
+export async function streamViaBackendChatApi(params: {
+  apiKey?: string;
+  userPrompt: string;
+  state: CareerOSState;
+  readiness: ReadinessBreakdown;
+  alerts: ProactiveAlert[];
+  explicitIntent?: AgentIntentMode;
+  signal?: AbortSignal;
+  onChunk: (chunk: string, accumulated: string) => void;
+}): Promise<{ text: string; modelUsed: string }> {
+  const { apiKey = '', userPrompt, state, readiness, alerts, explicitIntent, signal, onChunk } = params;
+  const activeIntentMode = detectAgentIntent(userPrompt, explicitIntent);
+  const systemInstruction = buildMentorSystemInstruction(
+    state,
+    readiness,
+    alerts,
+    activeIntentMode,
+  );
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  };
+  const cleanKey = normalizeGeminiApiKey(apiKey);
+  if (cleanKey) {
+    headers['x-gemini-api-key'] = cleanKey;
+  }
+
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      userPrompt,
+      intentMode: activeIntentMode,
+      systemInstruction,
+      contents: buildConversationContents(state, userPrompt),
+      state: {
+        profile: state.profile,
+        lockedPathId: state.lockedPathId,
+        paths: state.paths.map((p) => ({
+          id: p.id,
+          title: p.title,
+          fitScore: p.fitScore,
+          requiredSkills: p.requiredSkills,
+          checklist: p.checklist.map((c) => ({ id: c.id, title: c.title, skillTag: c.skillTag })),
+          miniProjects: p.miniProjects.map((m) => ({ id: m.id, title: m.title })),
+        })),
+        completedChecklistIds: state.completedChecklistIds,
+        shippedProjectIds: state.shippedProjectIds,
+        verifiedSkillTests: state.verifiedSkillTests,
+        agentMessages: state.agentMessages.slice(-16).map((m) => ({
+          role: m.role,
+          content: m.content,
+        })),
+      },
+      readiness,
+      alerts: alerts.map((a) => ({ title: a.title, message: a.message })),
+    }),
+    signal,
+  });
+
+  const text = await consumeSseResponse(res, onChunk, signal);
+  const modelUsed = res.headers.get('x-gemini-model') || GEMINI_PRIMARY_MODEL;
+  return { text, modelUsed };
 }
 
 /**

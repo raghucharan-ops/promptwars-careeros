@@ -150,11 +150,15 @@ export const GeminiKeyModal: React.FC<GeminiKeyModalProps> = ({
             <div className="flex items-start gap-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               <p>
-                <strong>Safe &amp; Private:</strong> Your key is saved only in browser{' '}
-                <code className="rounded bg-black/40 px-1 py-0.5">localStorage</code> and sent
-                directly to <code className="rounded bg-black/40 px-1 py-0.5">gemini-3.8-flash</code>{' '}
-                (with <code className="rounded bg-black/40 px-1 py-0.5">gemini-3.5-flash-lite</code>{' '}
-                fallback). Leave blank to use our built-in streaming mentor.
+                <strong>Safe &amp; Private:</strong> Your optional{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">AQ.</code> or{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">AIza</code> key is saved only in browser{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">localStorage</code> and sent via{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">x-gemini-api-key</code> /{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">x-goog-api-key</code> to{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">gemini-2.5-flash</code>. Leave blank to use server env{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">GEMINI_API_KEY</code>, local{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">VITE_GEMINI_API_KEY</code>, or our built-in streaming mentor.
               </p>
             </div>
           </div>
@@ -168,7 +172,7 @@ export const GeminiKeyModal: React.FC<GeminiKeyModalProps> = ({
                 type={showKey ? 'text' : 'password'}
                 value={keyInput}
                 onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="AIzaSy... (optional)"
+                placeholder="AQ.... or AIza... (optional)"
                 className="w-full rounded-lg border border-sky-400/20 bg-slate-950/80 py-2 pr-10 pl-3 font-mono text-xs text-slate-50 focus:border-cyan-400 focus:outline-none"
               />
               <button

@@ -41,6 +41,7 @@ interface AgentViewProps {
   alerts: ProactiveAlert[];
   messages: AgentMessage[];
   hasGeminiKey: boolean;
+  isGeminiLive?: boolean;
   isReplying: boolean;
   onSendMessage: (prompt: string, intentMode?: AgentIntentMode) => void;
   onStopGenerating: () => void;
@@ -93,6 +94,7 @@ export const AgentView: React.FC<AgentViewProps> = ({
   alerts,
   messages,
   hasGeminiKey,
+  isGeminiLive = false,
   isReplying,
   onSendMessage,
   onStopGenerating,
@@ -111,6 +113,8 @@ export const AgentView: React.FC<AgentViewProps> = ({
 
   const quickStarters = buildMentorQuickStarters(profile, lockedPath, readiness);
   const isNewChat = !messages.some((m) => m.role === 'user');
+  const liveGeminiConnected =
+    isGeminiLive || hasGeminiKey || messages.some((m) => m.mode === 'gemini');
   const latestMessageContent = messages[messages.length - 1]?.content ?? '';
 
   useEffect(() => {
@@ -164,14 +168,14 @@ export const AgentView: React.FC<AgentViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenGeminiModal}
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
-                  hasGeminiKey
-                    ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                  liveGeminiConnected
+                    ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                     : 'border-cyan-400/30 bg-cyan-500/15 text-cyan-200 hover:border-cyan-400/60'
                 }`}
-                title="Configure optional Gemini API Key"
+                title="Configure optional Gemini API Key (AQ. or AIza)"
               >
-                {hasGeminiKey ? 'Gemini 3.8 Flash' : 'Built-In Mentor'}
+                {liveGeminiConnected ? 'GEMINI 2.5 FLASH • LIVE' : 'BUILT-IN MENTOR'}
               </button>
             </div>
 
@@ -419,7 +423,7 @@ export const AgentView: React.FC<AgentViewProps> = ({
                           <span>CareerSort AI Mentor</span>
                           <span>•</span>
                           <span className={msg.mode === 'gemini' ? 'text-emerald-400' : 'text-cyan-300'}>
-                            {msg.mode === 'gemini' ? 'Gemini 3.8 Flash' : 'Built-In Mentor'}
+                            {msg.mode === 'gemini' ? 'GEMINI 2.5 FLASH • LIVE' : 'BUILT-IN MENTOR'}
                           </span>
                           {msg.isStreaming && (
                             <span className="inline-flex items-center gap-1 text-amber-300">

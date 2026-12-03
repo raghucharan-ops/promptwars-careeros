@@ -56,10 +56,13 @@ import {
 } from './data/careerCatalog';
 import { getResourcesForSkillTag, getSkillTestsForPath } from './data/skillTestsCatalog';
 import {
+  checkBackendChatHealth,
   enrichCareerPathsWithGemini,
+  getEffectiveClientGeminiKey,
   getSavedGeminiKey,
   saveGeminiKey,
   streamGeminiCareerMentor,
+  streamViaBackendChatApi,
 } from './engine/geminiService';
 import { downloadPaperRoadmapPdf } from './engine/paperRoadmapPdf';
 import {
@@ -332,6 +335,7 @@ export const App: React.FC = () => {
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [isEnriching, setIsEnriching] = useState(false);
   const [isAgentReplying, setIsAgentReplying] = useState(false);
+  const [isBackendGeminiLive, setIsBackendGeminiLive] = useState(false);
   const [geminiError, setGeminiError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>('sprint');
@@ -341,6 +345,18 @@ export const App: React.FC = () => {
 
   const toastTimerRef = React.useRef<number | null>(null);
   const streamAbortRef = React.useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void checkBackendChatHealth().then((status) => {
+      if (active && status.configured) {
+        setIsBackendGeminiLive(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -823,14 +839,16 @@ export const App: React.FC = () => {
     streamAbortRef.current = controller;
 
     const intentMode = detectAgentIntent(prompt, explicitIntent);
-    const hasKey = Boolean(geminiKey.trim());
+    const effectiveGeminiKey = getEffectiveClientGeminiKey(geminiKey);
+    const hasKey = Boolean(effectiveGeminiKey);
+    const preferGemini = isBackendGeminiLive || hasKey;
     const now = Date.now();
     const userMsg: AgentMessage = {
       id: `msg-u-${now}`,
       role: 'user',
       content: prompt,
       timestamp: new Date(now).toISOString(),
-      mode: hasKey ? 'gemini' : 'local',
+      mode: preferGemini ? 'gemini' : 'local',
       intentMode,
     };
 
@@ -840,7 +858,7 @@ export const App: React.FC = () => {
       role: 'assistant',
       content: '',
       timestamp: new Date(now + 1).toISOString(),
-      mode: hasKey ? 'gemini' : 'local',
+      mode: preferGemini ? 'gemini' : 'local',
       intentMode,
       isStreaming: true,
     };
@@ -855,7 +873,7 @@ export const App: React.FC = () => {
       nextStateForPrompt,
       readiness,
       intentMode,
-      hasKey,
+      preferGemini,
     );
     const smartFollowUps = buildSmartFollowUps(
       prompt,
@@ -896,53 +914,101 @@ export const App: React.FC = () => {
     };
 
     try {
-      if (hasKey) {
-        try {
-          const { text } = await streamGeminiCareerMentor({
-            apiKey: geminiKey,
-            userPrompt: prompt,
-            state: nextStateForPrompt,
-            readiness,
-            alerts,
-            explicitIntent: intentMode,
-            signal: controller.signal,
-            onChunk: (_chunk, accumulated) => {
-              updateStreamingBubble(accumulated, false, 'gemini');
-            },
+      // 1. Always call `/api/chat` first (uses server `process.env.GEMINI_API_KEY` or optional client override)
+      try {
+        const { text } = await streamViaBackendChatApi({
+          apiKey: effectiveGeminiKey,
+          userPrompt: prompt,
+          state: nextStateForPrompt,
+          readiness,
+          alerts,
+          explicitIntent: intentMode,
+          signal: controller.signal,
+          onChunk: (_chunk, accumulated) => {
+            updateStreamingBubble(accumulated, false, 'gemini');
+          },
+        });
+        setIsBackendGeminiLive(true);
+        updateStreamingBubble(text, true, 'gemini');
+        setGeminiError(null);
+        return;
+      } catch (backendErr) {
+        if (controller.signal.aborted) {
+          setState((prev) => {
+            const current = prev.agentMessages.find((m) => m.id === assistantMsgId);
+            const partial =
+              current?.content.trim() ||
+              '_Generation stopped. Ask another question or click a follow-up below._';
+            return {
+              ...prev,
+              agentMessages: prev.agentMessages.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      content: partial,
+                      isStreaming: false,
+                      actions: suggestedActions,
+                      followUps: smartFollowUps,
+                    }
+                  : m,
+              ),
+            };
           });
-          updateStreamingBubble(text, true, 'gemini');
-          setGeminiError(null);
           return;
-        } catch (err) {
-          if (controller.signal.aborted) {
-            setState((prev) => {
-              const current = prev.agentMessages.find((m) => m.id === assistantMsgId);
-              const partial =
-                current?.content.trim() ||
-                '_Generation stopped. Ask another question or click a follow-up below._';
-              return {
-                ...prev,
-                agentMessages: prev.agentMessages.map((m) =>
-                  m.id === assistantMsgId
-                    ? {
-                        ...m,
-                        content: partial,
-                        isStreaming: false,
-                        actions: suggestedActions,
-                        followUps: smartFollowUps,
-                      }
-                    : m,
-                ),
-              };
+        }
+
+        // 2. If `/api/chat` is unavailable (e.g. `localhost:5173` under `vite dev`), fall back to direct browser Gemini SSE using `VITE_GEMINI_API_KEY` or saved localStorage key
+        if (hasKey) {
+          try {
+            const { text } = await streamGeminiCareerMentor({
+              apiKey: effectiveGeminiKey,
+              userPrompt: prompt,
+              state: nextStateForPrompt,
+              readiness,
+              alerts,
+              explicitIntent: intentMode,
+              signal: controller.signal,
+              onChunk: (_chunk, accumulated) => {
+                updateStreamingBubble(accumulated, false, 'gemini');
+              },
             });
+            updateStreamingBubble(text, true, 'gemini');
+            setGeminiError(null);
             return;
+          } catch (directErr) {
+            if (controller.signal.aborted) {
+              setState((prev) => {
+                const current = prev.agentMessages.find((m) => m.id === assistantMsgId);
+                const partial =
+                  current?.content.trim() ||
+                  '_Generation stopped. Ask another question or click a follow-up below._';
+                return {
+                  ...prev,
+                  agentMessages: prev.agentMessages.map((m) =>
+                    m.id === assistantMsgId
+                      ? {
+                          ...m,
+                          content: partial,
+                          isStreaming: false,
+                          actions: suggestedActions,
+                          followUps: smartFollowUps,
+                        }
+                      : m,
+                  ),
+                };
+              });
+              return;
+            }
+            const errMsg =
+              directErr instanceof Error ? directErr.message : 'Gemini streaming failed';
+            setGeminiError(errMsg);
           }
-          const errMsg = err instanceof Error ? err.message : 'Gemini streaming failed';
-          setGeminiError(errMsg);
+        } else if (backendErr instanceof Error) {
+          setGeminiError(null);
         }
       }
 
-      // Built-in contextual Career Mentor streaming fallback (word-by-word)
+      // 3. Built-in contextual Career Mentor streaming fallback only if `/api/chat` fails
       const localReply = generateLocalAgentReply(
         prompt,
         nextStateForPrompt,
@@ -1345,7 +1411,8 @@ export const App: React.FC = () => {
                   totalProjectCount={lockedPath ? lockedPath.miniProjects.length : 0}
                   alerts={alerts}
                   messages={state.agentMessages}
-                  hasGeminiKey={Boolean(geminiKey.trim())}
+                  hasGeminiKey={Boolean(getEffectiveClientGeminiKey(geminiKey))}
+                  isGeminiLive={isBackendGeminiLive}
                   isReplying={isAgentReplying}
                   onSendMessage={(p, intent) => void handleSendAgentMessage(p, intent)}
                   onStopGenerating={handleStopAgentGeneration}
