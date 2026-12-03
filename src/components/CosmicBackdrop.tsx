@@ -100,6 +100,7 @@ export interface CosmicBackdropProps {
   mode: CosmicBackdropMode;
   motionLevel?: CosmicMotionLevel;
   interactive?: boolean;
+  theme?: 'dark' | 'light';
 }
 
 interface PointerState {
@@ -1651,6 +1652,7 @@ export const CosmicBackdrop: React.FC<CosmicBackdropProps> = ({
   mode,
   motionLevel = 'full',
   interactive = true,
+  theme = 'dark',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -1800,7 +1802,9 @@ export const CosmicBackdrop: React.FC<CosmicBackdropProps> = ({
       ref={canvasRef}
       data-cosmic-mode={mode}
       data-motion-level={motionLevel}
-      className="pointer-events-none fixed inset-0 z-0"
+      className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 ${
+        theme === 'light' ? 'opacity-45 invert hue-rotate-180' : ''
+      }`}
       aria-hidden="true"
     />
   );

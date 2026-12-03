@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Compass, Target } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Compass, Moon, Sun, Target } from 'lucide-react';
 import { InstantDemoPresetId } from '../data/careerCatalog';
 import { StudentProfile } from '../types/careeros';
 import { CosmicMotionLevel, MOTION_LEVEL_LABELS } from './CosmicBackdrop';
@@ -13,6 +13,8 @@ interface ProfileIntakeViewProps {
   onBackToLanding: () => void;
   motionLevel?: CosmicMotionLevel;
   onCycleMotionLevel?: () => void;
+  theme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
 }
 
 export const ProfileIntakeView: React.FC<ProfileIntakeViewProps> = ({
@@ -22,6 +24,8 @@ export const ProfileIntakeView: React.FC<ProfileIntakeViewProps> = ({
   onBackToLanding,
   motionLevel = 'full',
   onCycleMotionLevel,
+  theme = 'dark',
+  onToggleTheme,
 }) => {
   const [draft, setDraft] = useState<StudentProfile>(initialProfile);
 
@@ -61,6 +65,28 @@ export const ProfileIntakeView: React.FC<ProfileIntakeViewProps> = ({
             >
               <Activity className="h-3.5 w-3.5 text-sky-400" />
               <span>Motion: {MOTION_LEVEL_LABELS[motionLevel]}</span>
+            </button>
+          )}
+
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}. Click to switch theme.`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/75 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-sky-400/45 hover:text-white cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Dark</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Light</span>
+                </>
+              )}
             </button>
           )}
 

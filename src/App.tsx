@@ -90,6 +90,16 @@ import {
 } from './types/careeros';
 
 const STATE_STORAGE_KEY = 'careersort_state_v1';
+const THEME_STORAGE_KEY = 'careeros_theme';
+type CareerSortTheme = 'dark' | 'light';
+
+function getInitialTheme(): CareerSortTheme {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 function buildWelcomeMessage(
   profile: StudentProfile,
@@ -342,9 +352,23 @@ export const App: React.FC = () => {
   const [motionLevel, setMotionLevel] = useState<CosmicMotionLevel>(() =>
     getInitialMotionLevel(),
   );
+  const [theme, setTheme] = useState<CareerSortTheme>(() => getInitialTheme());
 
   const toastTimerRef = React.useRef<number | null>(null);
   const streamAbortRef = React.useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   useEffect(() => {
     let active = true;
@@ -1149,7 +1173,7 @@ export const App: React.FC = () => {
   if (currentFlowStage === 'landing') {
     return (
       <div className="relative min-h-screen bg-transparent text-slate-50">
-        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} theme={theme} interactive />
         <div
           className="pointer-events-none fixed inset-0 z-0 obsidian-grid-bg"
           aria-hidden="true"
@@ -1166,7 +1190,7 @@ export const App: React.FC = () => {
   if (currentFlowStage === 'intake') {
     return (
       <div className="relative min-h-screen bg-transparent text-slate-50">
-        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} theme={theme} interactive />
         <div
           className="pointer-events-none fixed inset-0 z-0 obsidian-grid-bg"
           aria-hidden="true"
@@ -1178,6 +1202,8 @@ export const App: React.FC = () => {
           onBackToLanding={handleBackToLanding}
           motionLevel={motionLevel}
           onCycleMotionLevel={handleCycleMotionLevel}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
       </div>
     );
@@ -1197,7 +1223,7 @@ export const App: React.FC = () => {
   return (
     <div className="relative min-h-screen bg-transparent text-slate-50">
       <div className="no-print print:hidden">
-        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} interactive />
+        <CosmicBackdrop mode={cosmicMode} motionLevel={motionLevel} theme={theme} interactive />
       </div>
       <div
         className={`no-print print:hidden pointer-events-none fixed inset-0 z-0 transition-colors duration-300 ${sectionBgClass}`}
@@ -1215,6 +1241,8 @@ export const App: React.FC = () => {
           onDownloadPaperPdf={handleDownloadPaperPdf}
           motionLevel={motionLevel}
           onCycleMotionLevel={handleCycleMotionLevel}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
         {toastMessage && (

@@ -3,7 +3,9 @@ import {
   Activity,
   ArrowLeft,
   FileDown,
+  Moon,
   SlidersHorizontal,
+  Sun,
   Target,
 } from 'lucide-react';
 import { StudentProfile } from '../types/careeros';
@@ -18,6 +20,8 @@ interface TopBarProps {
   onDownloadPaperPdf: () => Promise<void> | void;
   motionLevel?: CosmicMotionLevel;
   onCycleMotionLevel?: () => void;
+  theme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -29,6 +33,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onDownloadPaperPdf,
   motionLevel = 'full',
   onCycleMotionLevel,
+  theme = 'dark',
+  onToggleTheme,
 }) => {
   return (
     <header className="no-print print:hidden sticky top-0 z-30 border-b border-sky-400/20 bg-[#070c18]/72 backdrop-blur-[10px]">
@@ -78,6 +84,30 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <Activity className="h-3.5 w-3.5 text-sky-400" />
               <span>Motion: {MOTION_LEVEL_LABELS[motionLevel]}</span>
+            </button>
+          )}
+
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}. Click to switch to ${
+                theme === 'dark' ? 'Light' : 'Dark'
+              } mode.`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/75 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-all duration-200 hover:border-sky-400/45 hover:text-white cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Dark</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Light</span>
+                </>
+              )}
             </button>
           )}
 

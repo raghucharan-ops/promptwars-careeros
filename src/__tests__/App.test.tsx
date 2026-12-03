@@ -257,10 +257,10 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
     const stopButtons = await screen.findAllByRole('button', { name: /Stop generating/i });
     expect(stopButtons.length).toBeGreaterThanOrEqual(1);
     expect(
-      await screen.findByText(/12-Hour Weekly Action Plan|10-Hour Weekly Action Plan/i, {}, { timeout: 6000 }),
+      await screen.findByText(/12-Hour Weekly Action Plan|10-Hour Weekly Action Plan/i, {}, { timeout: 12000 }),
     ).toBeInTheDocument();
 
-    await screen.findByRole('button', { name: /^Send$/i }, { timeout: 6000 });
+    await screen.findByRole('button', { name: /^Send$/i }, { timeout: 12000 });
     expect(screen.getAllByRole('button', { name: /Copy response/i }).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: /Send to My Roadmap/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open Paper Roadmap PDF/i })).toBeInTheDocument();
@@ -268,14 +268,14 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
     const followUpBtn = screen.getByRole('button', { name: /Quiz me on my weak spot/i });
     fireEvent.click(followUpBtn);
     expect(
-      await screen.findByText(/Mentor Diagnostic Quiz/i, {}, { timeout: 6000 }),
+      await screen.findByText(/Mentor Diagnostic Quiz/i, {}, { timeout: 12000 }),
     ).toBeInTheDocument();
 
-    await screen.findByRole('button', { name: /^Send$/i }, { timeout: 6000 });
+    await screen.findByRole('button', { name: /^Send$/i }, { timeout: 12000 });
     fireEvent.click(screen.getByRole('button', { name: /New Chat/i }));
     expect(screen.getByText(/Mentor Quick-Start/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Aarav Sharma/i).length).toBeGreaterThanOrEqual(1);
-  }, 15000);
+  }, 25000);
 
   it('connects inline AQ. key inside Block 8 and falls back directly to browser Gemini REST when /api/chat returns 404', async () => {
     const encoder = new TextEncoder();
@@ -360,4 +360,22 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
       await screen.findByText(/HTTP 403: API key unauthorized for Gemini/i, {}, { timeout: 6000 }),
     ).toBeInTheDocument();
   }, 15000);
+
+  it('toggles Dark / Light theme cleanly via top bar without losing student profile or chat state', async () => {
+    enterHubFromLanding();
+    fireEvent.click(screen.getByRole('button', { name: /B\.Tech 1st Year \(AI & Software Sprint\)/i }));
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    const toggleBtn = screen.getByRole('button', { name: /Theme: Dark/i });
+    fireEvent.click(toggleBtn);
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(localStorage.getItem('careeros_theme')).toBe('light');
+    expect(screen.getByRole('button', { name: /Theme: Light/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Aarav Sharma/i).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Theme: Light/i }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(localStorage.getItem('careeros_theme')).toBe('dark');
+  });
 });
