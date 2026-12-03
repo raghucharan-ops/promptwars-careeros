@@ -2,13 +2,13 @@
  * Vercel Node Serverless Streaming API Route for CareerSort's AI Career Agent.
  * Reads `x-gemini-api-key` header override or `process.env.GEMINI_API_KEY`,
  * accepts modern `AQ.` and `AIza` keys via `x-goog-api-key`,
- * and streams SSE chunks from `gemini-2.5-flash` (falling back to `gemini-2.5-flash-lite` on 404/429).
+ * and streams SSE chunks across `['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash']`.
  */
 declare const process: { env?: Record<string, string | undefined> } | undefined;
 
 const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const PRIMARY_MODEL = 'gemini-2.5-flash';
-const FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash'] as const;
+const PRIMARY_MODEL = FALLBACK_MODELS[0];
 
 export interface VercelNodeRequest {
   method?: string;
@@ -183,7 +183,7 @@ function buildGroundedSystemInstruction(body: IncomingChatBody): string {
   };
 
   return [
-    `You are CareerSort's intelligent AI assistant powered by Gemini 2.5 Flash.`,
+    `You are CareerSort's intelligent AI assistant powered by Gemini 3.5 Flash-Lite.`,
     `Answer ANY question directly, helpfully, and naturally—including identity ("who are you"), coding concepts, GATE/JEE/board exam & career prep, study doubts, emotional check-ins, and general knowledge (tech, prices, or everyday questions).`,
     `You also know the student's live CareerSort profile below: tailor advice to their stage, branch, weekly hours, and CareerSort blocks when relevant without forcing rigid telemetry onto casual or general-knowledge questions.`,
     `If the student feels low, overwhelmed, or stuck, lead with genuine warmth and offer one tiny, zero-pressure next step.`,
@@ -301,12 +301,15 @@ export default async function handler(
     },
   };
 
-  let modelUsed = PRIMARY_MODEL;
-  let upstream = await openGeminiStream(PRIMARY_MODEL, apiKey, payload);
+  let modelUsed: string = PRIMARY_MODEL;
+  let upstream = await openGeminiStream(modelUsed, apiKey, payload);
 
-  if ((upstream.status === 404 || upstream.status === 429) && FALLBACK_MODEL) {
-    modelUsed = FALLBACK_MODEL;
-    upstream = await openGeminiStream(FALLBACK_MODEL, apiKey, payload);
+  for (let i = 1; i < FALLBACK_MODELS.length; i++) {
+    if (upstream.ok || (upstream.status !== 404 && upstream.status !== 429 && upstream.status !== 503)) {
+      break;
+    }
+    modelUsed = FALLBACK_MODELS[i];
+    upstream = await openGeminiStream(modelUsed, apiKey, payload);
   }
 
   if (!upstream.ok || !upstream.body) {

@@ -1,6 +1,7 @@
 /**
  * Client-side Gemini AI Career Mentor & Path Enrichment service.
- * Uses active Gemini 2.5 Flash (with automatic fallback to Gemini 2.5 Flash-Lite)
+ * Uses active Gemini 3.5 Flash-Lite as primary model with fallback list
+ * `['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash']`
  * and real-time SSE streaming via `streamGenerateContent?alt=sse`.
  *
  * @module engine/geminiService
@@ -16,10 +17,17 @@ import {
 } from '../types/careeros';
 
 /** Primary active Gemini model for streaming mentoring and path enrichment. */
-export const GEMINI_PRIMARY_MODEL = 'gemini-2.5-flash';
+export const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
 
-/** Automatic fallback Gemini model if the primary model returns unavailable/quota error. */
-export const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+/** Ordered model fallback list tried automatically when a model is unavailable or rate-limited. */
+export const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+] as const;
+
+/** First automatic fallback Gemini model if the primary model returns unavailable/quota error. */
+export const GEMINI_FALLBACK_MODEL = GEMINI_FALLBACK_MODELS[1];
 
 const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -149,11 +157,15 @@ async function callGemini(
   apiKey: string,
   body: Record<string, unknown>,
 ): Promise<string> {
-  try {
-    return await callGeminiWithModel(GEMINI_PRIMARY_MODEL, apiKey, body);
-  } catch {
-    return callGeminiWithModel(GEMINI_FALLBACK_MODEL, apiKey, body);
+  let lastError: unknown;
+  for (const model of GEMINI_FALLBACK_MODELS) {
+    try {
+      return await callGeminiWithModel(model, apiKey, body);
+    } catch (err) {
+      lastError = err;
+    }
   }
+  throw lastError instanceof Error ? lastError : new Error('Gemini API request failed.');
 }
 
 interface EnrichedPathSnippet {
@@ -329,7 +341,7 @@ export function buildMentorSystemInstruction(
   };
 
   return [
-    `You are CareerSort's intelligent AI assistant powered live by Gemini 2.5 Flash.`,
+    `You are CareerSort's intelligent AI assistant powered live by Gemini 3.5 Flash-Lite.`,
     `Tone: Conversational, warm, sharp, and grounded—tailored to the student's education stage (${state.profile.stage}), branch (${state.profile.branch}), custom notes, and weekly hours (${state.profile.weeklyHours}h/wk).`,
     `Answer ANY prompt directly and naturally like Gemini—including general knowledge (like prices or tech facts), identity questions ("who are you"), coding or subject concepts, emotional check-ins, stream choices (Class 10–12), engineering skills, hackathons, and interview prep—connecting back to their CareerSort blocks when helpful.`,
     `Format cleanly with ### headings, **bold key takeaways**, bullet/numbered plans, and concise tips.`,
@@ -598,21 +610,24 @@ export async function streamGeminiCareerMentor(params: {
     },
   };
 
-  try {
-    const text = await streamModelSse(GEMINI_PRIMARY_MODEL, apiKey, payload, onChunk, signal);
-    return { text, modelUsed: GEMINI_PRIMARY_MODEL };
-  } catch (err) {
-    if ((err instanceof Error && err.name === 'AbortError') || signal?.aborted) {
-      throw err;
+  let lastError: unknown;
+  for (const model of GEMINI_FALLBACK_MODELS) {
+    try {
+      const text = await streamModelSse(model, apiKey, payload, onChunk, signal);
+      return { text, modelUsed: model };
+    } catch (err) {
+      if ((err instanceof Error && err.name === 'AbortError') || signal?.aborted) {
+        throw err;
+      }
+      const msg = err instanceof Error ? err.message : '';
+      // Preserve auth/permission errors cleanly instead of masking with a fallback retry
+      if (/HTTP (400|401|403)\b/.test(msg)) {
+        throw err;
+      }
+      lastError = err;
     }
-    const msg = err instanceof Error ? err.message : '';
-    // Preserve auth/permission errors cleanly instead of masking with a fallback retry
-    if (/HTTP (400|401|403)\b/.test(msg)) {
-      throw err;
-    }
-    const text = await streamModelSse(GEMINI_FALLBACK_MODEL, apiKey, payload, onChunk, signal);
-    return { text, modelUsed: GEMINI_FALLBACK_MODEL };
   }
+  throw lastError instanceof Error ? lastError : new Error('All Gemini models failed.');
 }
 
 /**

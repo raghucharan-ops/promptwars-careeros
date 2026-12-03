@@ -284,7 +284,7 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
         controller.enqueue(
           encoder.encode(
             `data: ${JSON.stringify({
-              candidates: [{ content: { parts: [{ text: 'I am Gemini 2.5 Flash running live from your browser fallback!' }] } }],
+              candidates: [{ content: { parts: [{ text: 'I am Gemini 3.5 Flash-Lite running live from your browser fallback!' }] } }],
             })}\n\n`,
           ),
         );
@@ -322,20 +322,20 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
 
     expect(localStorage.getItem('careeros_gemini_key')).toBe('AQ.InlineBrowserKey12345');
     expect(screen.getByText(/Saved & Active/i)).toBeInTheDocument();
-    expect(screen.getByText(/GEMINI 2\.5 FLASH • LIVE/i)).toBeInTheDocument();
+    expect(screen.getByText(/GEMINI 3\.5 FLASH-LITE • LIVE/i)).toBeInTheDocument();
 
     const chatInput = screen.getByPlaceholderText(/Ask your mentor/i);
     fireEvent.change(chatInput, { target: { value: 'who are you' } });
     fireEvent.submit(chatInput.closest('form')!);
 
     expect(
-      await screen.findByText(/I am Gemini 2\.5 Flash running live from your browser fallback!/i, {}, { timeout: 6000 }),
+      await screen.findByText(/I am Gemini 3\.5 Flash-Lite running live from your browser fallback!/i, {}, { timeout: 6000 }),
     ).toBeInTheDocument();
 
     expect(fetchMock.mock.calls.some((c) => String(c[0]) === '/api/chat')).toBe(true);
     expect(
       fetchMock.mock.calls.some((c) =>
-        String(c[0]).includes('gemini-2.5-flash:streamGenerateContent?alt=sse'),
+        String(c[0]).includes('gemini-3.5-flash-lite:streamGenerateContent?alt=sse'),
       ),
     ).toBe(true);
 

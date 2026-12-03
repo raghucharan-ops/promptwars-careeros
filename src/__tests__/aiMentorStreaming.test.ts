@@ -5,6 +5,7 @@ import {
   buildMentorSystemInstruction,
   extractTextFromSseChunk,
   GEMINI_FALLBACK_MODEL,
+  GEMINI_FALLBACK_MODELS,
   GEMINI_PRIMARY_MODEL,
   getEffectiveClientGeminiKey,
   isValidGeminiApiKey,
@@ -50,9 +51,14 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses active Gemini 2.5 model IDs and parses SSE chunks cleanly', () => {
-    expect(GEMINI_PRIMARY_MODEL).toBe('gemini-2.5-flash');
-    expect(GEMINI_FALLBACK_MODEL).toBe('gemini-2.5-flash-lite');
+  it('uses active Gemini 3.5 Flash-Lite & 3.6 Flash fallback list and parses SSE chunks cleanly', () => {
+    expect(GEMINI_PRIMARY_MODEL).toBe('gemini-3.5-flash-lite');
+    expect(GEMINI_FALLBACK_MODEL).toBe('gemini-3.6-flash');
+    expect(GEMINI_FALLBACK_MODELS).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash',
+    ]);
 
     const chunkLine = `data: ${JSON.stringify({
       candidates: [{ content: { parts: [{ text: 'Focus on TypeScript first.' }] } }],
@@ -277,7 +283,7 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     expect(JSON.parse(healthRes.written.join(''))).toEqual({
       ok: true,
       configured: true,
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
     });
 
     const encoder = new TextEncoder();
@@ -286,7 +292,7 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
         controller.enqueue(
           encoder.encode(
             `data: ${JSON.stringify({
-              candidates: [{ content: { parts: [{ text: 'I am your CareerSort Gemini 2.5 mentor!' }] } }],
+              candidates: [{ content: { parts: [{ text: 'I am your CareerSort Gemini 3.5 Flash-Lite mentor!' }] } }],
             })}\n\n`,
           ),
         );
@@ -322,13 +328,13 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
 
     expect(apiRes.statusCode).toBe(200);
     expect(apiRes.headers['content-type']).toContain('text/event-stream');
-    expect(apiRes.headers['x-gemini-model']).toBe('gemini-2.5-flash');
+    expect(apiRes.headers['x-gemini-model']).toBe('gemini-3.5-flash-lite');
     expect(apiRes.ended).toBe(true);
-    expect(apiRes.written.join('')).toContain('I am your CareerSort Gemini 2.5 mentor!');
+    expect(apiRes.written.join('')).toContain('I am your CareerSort Gemini 3.5 Flash-Lite mentor!');
     expect(upstreamFetchMock).toHaveBeenCalledTimes(1);
     const [upstreamUrl, upstreamInit] = upstreamFetchMock.mock.calls[0] as [string, RequestInit];
     expect(upstreamUrl).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse',
     );
     const headers = upstreamInit.headers as Record<string, string>;
     expect(headers['x-goog-api-key']).toBe('AQ.ClientOverrideKey999');
@@ -380,7 +386,7 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
         status: 200,
         headers: {
           'Content-Type': 'text/event-stream',
-          'x-gemini-model': 'gemini-2.5-flash',
+          'x-gemini-model': 'gemini-3.5-flash-lite',
         },
       }),
     );

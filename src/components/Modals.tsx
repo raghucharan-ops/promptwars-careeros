@@ -156,7 +156,7 @@ export const GeminiKeyModal: React.FC<GeminiKeyModalProps> = ({
                 <code className="rounded bg-black/40 px-1 py-0.5">localStorage</code> and sent via{' '}
                 <code className="rounded bg-black/40 px-1 py-0.5">x-gemini-api-key</code> /{' '}
                 <code className="rounded bg-black/40 px-1 py-0.5">x-goog-api-key</code> to{' '}
-                <code className="rounded bg-black/40 px-1 py-0.5">gemini-2.5-flash</code>. Leave blank to use server env{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">gemini-3.5-flash-lite</code>. Leave blank to use server env{' '}
                 <code className="rounded bg-black/40 px-1 py-0.5">GEMINI_API_KEY</code>, local{' '}
                 <code className="rounded bg-black/40 px-1 py-0.5">VITE_GEMINI_API_KEY</code>, or our built-in streaming mentor.
               </p>

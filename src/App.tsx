@@ -657,7 +657,7 @@ export const App: React.FC = () => {
     setGeminiKey(newKey);
     setGeminiError(null);
     if (newKey.trim()) {
-      showToast('Gemini 2.5 Flash Live enabled (stored only in localStorage).');
+      showToast('Gemini 3.5 Flash-Lite Live enabled (stored only in localStorage).');
       void runGeminiPathEnrichment(newKey, state.profile, state.paths);
     } else {
       showToast('Switched to Built-In Career Mentor.');
