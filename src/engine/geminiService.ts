@@ -24,7 +24,8 @@ export const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
 const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** LocalStorage key holding the user's optional Gemini API key. */
-export const GEMINI_KEY_STORAGE = 'careeros_gemini_api_key';
+export const GEMINI_KEY_STORAGE = 'careeros_gemini_key';
+const LEGACY_GEMINI_KEY_STORAGE = 'careeros_gemini_api_key';
 
 /** Normalizes an optional Gemini API key by trimming leading/trailing whitespace. */
 export function normalizeGeminiApiKey(key: string): string {
@@ -44,7 +45,11 @@ export function isValidGeminiApiKey(key: string): boolean {
 /** Retrieves the persisted Gemini API key from browser localStorage, or an empty string. */
 export function getSavedGeminiKey(): string {
   try {
-    return (localStorage.getItem(GEMINI_KEY_STORAGE) ?? '').trim();
+    return (
+      localStorage.getItem(GEMINI_KEY_STORAGE) ??
+      localStorage.getItem(LEGACY_GEMINI_KEY_STORAGE) ??
+      ''
+    ).trim();
   } catch {
     return '';
   }
@@ -74,8 +79,10 @@ export function saveGeminiKey(key: string): void {
     const trimmed = normalizeGeminiApiKey(key);
     if (trimmed) {
       localStorage.setItem(GEMINI_KEY_STORAGE, trimmed);
+      localStorage.setItem(LEGACY_GEMINI_KEY_STORAGE, trimmed);
     } else {
       localStorage.removeItem(GEMINI_KEY_STORAGE);
+      localStorage.removeItem(LEGACY_GEMINI_KEY_STORAGE);
     }
   } catch {
     // ignore storage failures
@@ -362,14 +369,31 @@ async function consumeSseResponse(
   signal?: AbortSignal,
 ): Promise<string> {
   if (!res.ok) {
-    let errDetail = `Gemini streaming returned HTTP ${res.status}`;
+    let errDetail = res.statusText || 'Request failed';
     try {
-      const errJson = (await res.json()) as GeminiResponsePayload;
-      if (errJson.error?.message) errDetail = errJson.error.message;
+      const rawText = await res.text();
+      if (rawText) {
+        try {
+          const errJson = JSON.parse(rawText) as GeminiResponsePayload & { error?: string | { message?: string } };
+          if (typeof errJson.error === 'string' && errJson.error) {
+            errDetail = errJson.error;
+          } else if (
+            errJson.error &&
+            typeof errJson.error === 'object' &&
+            errJson.error.message
+          ) {
+            errDetail = errJson.error.message;
+          } else {
+            errDetail = rawText;
+          }
+        } catch {
+          errDetail = rawText;
+        }
+      }
     } catch {
-      // ignore non-json error body
+      // ignore non-readable error body
     }
-    throw new Error(errDetail);
+    throw new Error(`HTTP ${res.status}: ${errDetail}`);
   }
 
   if (!res.body) {
@@ -579,6 +603,11 @@ export async function streamGeminiCareerMentor(params: {
     return { text, modelUsed: GEMINI_PRIMARY_MODEL };
   } catch (err) {
     if ((err instanceof Error && err.name === 'AbortError') || signal?.aborted) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : '';
+    // Preserve auth/permission errors cleanly instead of masking with a fallback retry
+    if (/HTTP (400|401|403)\b/.test(msg)) {
       throw err;
     }
     const text = await streamModelSse(GEMINI_FALLBACK_MODEL, apiKey, payload, onChunk, signal);

@@ -315,10 +315,13 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save & Enter CareerSort Hub/i }));
     clickHubBlock('Your personal AI career agent');
 
-    const keyInput = await screen.findByPlaceholderText(/Paste Gemini API Key \(AQ\.\.\. or AIza\.\.\.\)/i);
+    const keyInput = await screen.findByLabelText(/Gemini Key/i);
+    expect(screen.getByText(/Not Set/i)).toBeInTheDocument();
     fireEvent.change(keyInput, { target: { value: 'AQ.InlineBrowserKey12345' } });
-    fireEvent.click(screen.getByRole('button', { name: /Connect Gemini/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
+    expect(localStorage.getItem('careeros_gemini_key')).toBe('AQ.InlineBrowserKey12345');
+    expect(screen.getByText(/Saved & Active/i)).toBeInTheDocument();
     expect(screen.getByText(/GEMINI 2\.5 FLASH • LIVE/i)).toBeInTheDocument();
 
     const chatInput = screen.getByPlaceholderText(/Ask your mentor/i);
@@ -335,5 +338,26 @@ describe('CareerSort multi-stage ecosystem integration tests', () => {
         String(c[0]).includes('gemini-2.5-flash:streamGenerateContent?alt=sse'),
       ),
     ).toBe(true);
+
+    // Verify HTTP 403 upstream error surfaces explicitly in chat reply instead of silently swallowing
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/chat') {
+          return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
+        }
+        return new Response(JSON.stringify({ error: { message: 'API key unauthorized for Gemini' } }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    await screen.findByRole('button', { name: /^Send$/i }, { timeout: 6000 });
+    fireEvent.change(chatInput, { target: { value: 'how can i crack gate exam' } });
+    fireEvent.submit(chatInput.closest('form')!);
+
+    expect(
+      await screen.findByText(/HTTP 403: API key unauthorized for Gemini/i, {}, { timeout: 6000 }),
+    ).toBeInTheDocument();
   }, 15000);
 });

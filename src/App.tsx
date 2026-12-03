@@ -913,6 +913,8 @@ export const App: React.FC = () => {
       }));
     };
 
+    let liveGeminiFailureNote = '';
+
     try {
       // 1. Always call `/api/chat` first (uses server `process.env.GEMINI_API_KEY` or optional client override)
       try {
@@ -957,7 +959,9 @@ export const App: React.FC = () => {
           return;
         }
 
-        // 2. If `/api/chat` is unavailable (e.g. `localhost:5173` under `vite dev`), fall back to direct browser Gemini SSE using `VITE_GEMINI_API_KEY` or saved localStorage key
+        const backendMsg = backendErr instanceof Error ? backendErr.message : 'Backend /api/chat failed';
+
+        // 2. If `/api/chat` is unavailable (e.g. 404 on static deploy / vite dev), fall back to direct browser Gemini SSE using `careeros_gemini_key` or `VITE_GEMINI_API_KEY`
         if (hasKey) {
           try {
             const { text } = await streamGeminiCareerMentor({
@@ -1002,20 +1006,25 @@ export const App: React.FC = () => {
             const errMsg =
               directErr instanceof Error ? directErr.message : 'Gemini streaming failed';
             setGeminiError(errMsg);
+            liveGeminiFailureNote = `> **Live Gemini Error (${errMsg})**\n> Check your \`AQ.\` or \`AIza\` key above. Showing Built-In Mentor response below:\n\n`;
           }
-        } else if (backendErr instanceof Error) {
+        } else if (/^HTTP (400|401|403|500|502)\b/.test(backendMsg)) {
+          // Real API error from `/api/chat` when server key failed
+          setGeminiError(backendMsg);
+          liveGeminiFailureNote = `> **Live Gemini /api/chat Error (${backendMsg})**\n> Showing Built-In Mentor response below:\n\n`;
+        } else {
           setGeminiError(null);
         }
       }
 
-      // 3. Built-in contextual Career Mentor streaming fallback only if `/api/chat` fails
-      const localReply = generateLocalAgentReply(
+      // 3. Built-in contextual Career Mentor streaming fallback
+      const localReply = `${liveGeminiFailureNote}${generateLocalAgentReply(
         prompt,
         nextStateForPrompt,
         readiness,
         alerts,
         intentMode,
-      );
+      )}`;
       const streamedText = await streamTextChunks(
         localReply,
         (_chunk, accumulated) => {

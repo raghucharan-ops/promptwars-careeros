@@ -381,7 +381,8 @@ export const AgentView: React.FC<AgentViewProps> = ({
             ))}
           </div>
 
-          {!liveGeminiConnected && onSaveGeminiKey && (
+          {/* Always-visible Compact Gemini Key Bar */}
+          {onSaveGeminiKey && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -390,29 +391,62 @@ export const AgentView: React.FC<AgentViewProps> = ({
                 onSaveGeminiKey(clean);
                 setInlineKeyInput('');
               }}
-              className="flex flex-wrap items-center gap-2 border-b border-sky-400/15 bg-slate-950/55 px-5 py-2.5"
+              className="flex flex-wrap items-center gap-2 border-b border-sky-400/15 bg-slate-950/60 px-5 py-2.5"
             >
-              <KeyRound className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+              <label
+                htmlFor="agent-inline-gemini-key"
+                className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-cyan-200"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-cyan-400" />
+                Gemini Key
+              </label>
               <input
+                id="agent-inline-gemini-key"
                 type="password"
                 value={inlineKeyInput}
                 onChange={(e) => setInlineKeyInput(e.target.value)}
-                placeholder="Paste Gemini API Key (AQ... or AIza...)"
-                aria-label="Paste Gemini API Key"
-                className="min-w-[200px] flex-1 rounded-lg border border-sky-400/25 bg-slate-900/80 px-2.5 py-1 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                placeholder={
+                  hasGeminiKey
+                    ? 'Key saved in localStorage — paste new AQ. or AIza key to update'
+                    : 'Paste Gemini API Key (AQ... or AIza...)'
+                }
+                aria-label="Gemini Key"
+                className="min-w-[190px] flex-1 rounded-lg border border-sky-400/25 bg-slate-900/80 px-2.5 py-1 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
               />
               <button
                 type="submit"
                 className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/25 cursor-pointer"
               >
-                Connect Gemini
+                Save
               </button>
+              {hasGeminiKey && (
+                <button
+                  type="button"
+                  onClick={() => onSaveGeminiKey('')}
+                  className="rounded-lg border border-slate-600/40 bg-slate-900/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-rose-400/40 hover:text-rose-200 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  liveGeminiConnected
+                    ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                    : 'border-slate-600/40 bg-slate-900/70 text-slate-400'
+                }`}
+              >
+                {hasGeminiKey
+                  ? 'Saved & Active'
+                  : isGeminiLive
+                    ? 'Server Env Active'
+                    : 'Not Set'}
+              </span>
             </form>
           )}
 
           {geminiError && (
-            <div className="border-b border-amber-400/25 bg-amber-500/10 px-5 py-2 text-[11px] text-amber-200">
-              Live Gemini notice: {geminiError} (Built-In Mentor fallback active)
+            <div className="border-b border-amber-400/30 bg-amber-500/10 px-5 py-2 text-[11px] text-amber-200">
+              Live Gemini error: {geminiError}
             </div>
           )}
 
