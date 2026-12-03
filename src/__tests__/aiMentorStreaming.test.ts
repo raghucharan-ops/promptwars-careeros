@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import chatApiHandler from '../../api/chat';
+import chatApiHandler, { VercelNodeResponse } from '../../api/chat';
 import { FIRST_YEAR_CSE_PRESET } from '../data/careerCatalog';
 import {
   buildMentorSystemInstruction,
@@ -233,13 +233,52 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     expect(isValidGeminiApiKey('short')).toBe(false);
   });
 
-  it('streams via /api/chat backend route using process.env.GEMINI_API_KEY or AQ. x-gemini-api-key override', async () => {
+  it('streams via Node serverless /api/chat handler using process.env.GEMINI_API_KEY or AQ. x-gemini-api-key override', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'AQ.ServerEnvKey123456');
 
-    const healthRes = await chatApiHandler(new Request('http://localhost/api/chat', { method: 'GET' }));
-    expect(healthRes.status).toBe(200);
-    const healthJson = (await healthRes.json()) as { ok: boolean; configured: boolean; model: string };
-    expect(healthJson).toEqual({ ok: true, configured: true, model: 'gemini-2.5-flash' });
+    const createMockRes = (): VercelNodeResponse & {
+      headers: Record<string, string>;
+      written: string[];
+      ended: boolean;
+    } => {
+      const headers: Record<string, string> = {};
+      const written: string[] = [];
+      const decoder = new TextDecoder();
+      const res: VercelNodeResponse & {
+        headers: Record<string, string>;
+        written: string[];
+        ended: boolean;
+      } = {
+        statusCode: 200,
+        headers,
+        written,
+        ended: false,
+        setHeader: (name, value) => {
+          headers[name.toLowerCase()] = value;
+        },
+        flushHeaders: vi.fn(),
+        write: (chunk) => {
+          written.push(typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true }));
+          return true;
+        },
+        end: (chunk) => {
+          if (chunk) {
+            written.push(typeof chunk === 'string' ? chunk : decoder.decode(chunk));
+          }
+          res.ended = true;
+        },
+      };
+      return res;
+    };
+
+    const healthRes = createMockRes();
+    await chatApiHandler({ method: 'GET', headers: {} }, healthRes);
+    expect(healthRes.statusCode).toBe(200);
+    expect(JSON.parse(healthRes.written.join(''))).toEqual({
+      ok: true,
+      configured: true,
+      model: 'gemini-2.5-flash',
+    });
 
     const encoder = new TextEncoder();
     const upstreamSse = new ReadableStream<Uint8Array>({
@@ -247,7 +286,7 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
         controller.enqueue(
           encoder.encode(
             `data: ${JSON.stringify({
-              candidates: [{ content: { parts: [{ text: 'I am your CareerSort Gemini 3.8 mentor!' }] } }],
+              candidates: [{ content: { parts: [{ text: 'I am your CareerSort Gemini 2.5 mentor!' }] } }],
             })}\n\n`,
           ),
         );
@@ -264,23 +303,28 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     vi.stubGlobal('fetch', upstreamFetchMock);
 
     const state = buildSampleState();
-    const apiRes = await chatApiHandler(
-      new Request('http://localhost/api/chat', {
+    const apiRes = createMockRes();
+    await chatApiHandler(
+      {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
+          'content-type': 'application/json',
           'x-gemini-api-key': '  AQ.ClientOverrideKey999  ',
         },
-        body: JSON.stringify({
+        body: {
           userPrompt: 'who are you',
           state: { profile: state.profile, paths: state.paths, lockedPathId: state.lockedPathId },
           readiness: { total: 42 },
-        }),
-      }),
+        },
+      },
+      apiRes,
     );
 
-    expect(apiRes.status).toBe(200);
-    expect(apiRes.headers.get('x-gemini-model')).toBe('gemini-2.5-flash');
+    expect(apiRes.statusCode).toBe(200);
+    expect(apiRes.headers['content-type']).toContain('text/event-stream');
+    expect(apiRes.headers['x-gemini-model']).toBe('gemini-2.5-flash');
+    expect(apiRes.ended).toBe(true);
+    expect(apiRes.written.join('')).toContain('I am your CareerSort Gemini 2.5 mentor!');
     expect(upstreamFetchMock).toHaveBeenCalledTimes(1);
     const [upstreamUrl, upstreamInit] = upstreamFetchMock.mock.calls[0] as [string, RequestInit];
     expect(upstreamUrl).toBe(
@@ -290,6 +334,26 @@ describe('AI Career Mentor SSE streaming & built-in fallback engine', () => {
     expect(headers['x-goog-api-key']).toBe('AQ.ClientOverrideKey999');
     expect(String(upstreamInit.body)).toContain(state.profile.name);
     expect(String(upstreamInit.body)).toContain(state.profile.stage);
+
+    // Verify exact Google error passthrough (e.g. 401 invalid key) without swallowing details
+    const errFetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { message: 'API key not valid.' } }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', errFetchMock);
+    const errRes = createMockRes();
+    await chatApiHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: { userPrompt: 'hello' },
+      },
+      errRes,
+    );
+    expect(errRes.statusCode).toBe(400);
+    expect(JSON.parse(errRes.written.join(''))).toEqual({ error: 'API key not valid.' });
 
     // Verify client helper streams cleanly from /api/chat
     const clientSse = new ReadableStream<Uint8Array>({

@@ -1,18 +1,31 @@
 /**
- * Vercel Serverless / Edge Streaming API Route for CareerSort's AI Career Agent.
- * Reads `process.env.GEMINI_API_KEY` (or optional `x-gemini-api-key` header override),
- * supports modern `AQ.` as well as `AIza` keys via `x-goog-api-key`,
- * and streams SSE tokens from `gemini-2.5-flash` (with `gemini-2.5-flash-lite` fallback).
+ * Vercel Node Serverless Streaming API Route for CareerSort's AI Career Agent.
+ * Reads `x-gemini-api-key` header override or `process.env.GEMINI_API_KEY`,
+ * accepts modern `AQ.` and `AIza` keys via `x-goog-api-key`,
+ * and streams SSE chunks from `gemini-2.5-flash` (falling back to `gemini-2.5-flash-lite` on 404/429).
  */
-export const config = {
-  runtime: 'edge',
-};
-
 declare const process: { env?: Record<string, string | undefined> } | undefined;
 
 const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const PRIMARY_MODEL = 'gemini-2.5-flash';
 const FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+
+export interface VercelNodeRequest {
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+  [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | string>;
+}
+
+export interface VercelNodeResponse {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  flushHeaders?: () => void;
+  write: (chunk: Uint8Array | string) => boolean;
+  end: (chunk?: Uint8Array | string) => void;
+  status?: (code: number) => VercelNodeResponse;
+  json?: (body: unknown) => void;
+}
 
 interface IncomingProfile {
   name?: string;
@@ -61,26 +74,60 @@ interface IncomingChatBody {
   alerts?: Array<{ title: string; message: string }>;
 }
 
-function normalizeApiKey(raw?: string | null): string {
-  return (raw ?? '').trim();
-}
-
-function isAcceptedGeminiKey(key: string): boolean {
-  const clean = normalizeApiKey(key);
-  if (clean.length < 10 || /\s/.test(clean)) return false;
-  // Explicitly accept modern `AQ.` auth keys, classic `AIza` keys, or other valid bearer/API tokens
-  return clean.startsWith('AQ.') || clean.startsWith('AIza') || clean.length >= 16;
-}
-
-function resolveApiKey(req: Request): string {
-  const headerOverride = normalizeApiKey(req.headers.get('x-gemini-api-key'));
-  if (isAcceptedGeminiKey(headerOverride)) {
-    return headerOverride;
+function sendJson(res: VercelNodeResponse, statusCode: number, data: unknown): void {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (typeof res.status === 'function' && typeof res.json === 'function') {
+    const target = res.status(statusCode);
+    if (typeof target.json === 'function') {
+      target.json(data);
+      return;
+    }
   }
-  const envKey = normalizeApiKey(
-    typeof process !== 'undefined' && process?.env ? process.env.GEMINI_API_KEY : '',
-  );
-  return isAcceptedGeminiKey(envKey) ? envKey : '';
+  res.end(JSON.stringify(data));
+}
+
+function getHeaderValue(
+  headers: Record<string, string | string[] | undefined>,
+  name: string,
+): string {
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) {
+      return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+    }
+  }
+  return '';
+}
+
+function resolveApiKey(req: VercelNodeRequest): string {
+  const headerKey = getHeaderValue(req.headers, 'x-gemini-api-key');
+  const envKey =
+    typeof process !== 'undefined' && process?.env ? (process.env.GEMINI_API_KEY ?? '') : '';
+  return (headerKey || envKey || '').trim();
+}
+
+async function parseJsonBody(req: VercelNodeRequest): Promise<IncomingChatBody> {
+  if (req.body && typeof req.body === 'object' && !(req.body instanceof Uint8Array)) {
+    return req.body as IncomingChatBody;
+  }
+  if (typeof req.body === 'string') {
+    return req.body.trim() ? (JSON.parse(req.body) as IncomingChatBody) : {};
+  }
+  if (req.body instanceof Uint8Array) {
+    const decoded = new TextDecoder().decode(req.body).trim();
+    return decoded ? (JSON.parse(decoded) as IncomingChatBody) : {};
+  }
+  if (typeof req[Symbol.asyncIterator] === 'function') {
+    const decoder = new TextDecoder();
+    let raw = '';
+    for await (const chunk of req as AsyncIterable<Uint8Array | string>) {
+      raw += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    }
+    raw += decoder.decode();
+    return raw.trim() ? (JSON.parse(raw) as IncomingChatBody) : {};
+  }
+  return {};
 }
 
 function buildGroundedSystemInstruction(body: IncomingChatBody): string {
@@ -137,10 +184,10 @@ function buildGroundedSystemInstruction(body: IncomingChatBody): string {
 
   return [
     `You are CareerSort's intelligent AI assistant powered by Gemini 2.5 Flash.`,
-    `Answer ANY question directly, helpfully, and naturally like Gemini—including general knowledge (such as product/tech info or prices), identity questions ("who are you"), coding concepts, study topics, emotional check-ins, Class 10–12 streams, B.Tech skills, hackathons, resumes, and career decisions.`,
-    `You also know the student's live CareerSort profile below: connect naturally to their stage, branch, weekly hours, and CareerSort blocks when helpful, without forcing rigid reports onto casual or general-knowledge questions.`,
-    `If the student feels low, stressed, or stuck, lead with warmth and one tiny low-pressure next step.`,
-    `Format cleanly with markdown headings, bullets, code snippets when teaching, and bold key takeaways.`,
+    `Answer ANY question directly, helpfully, and naturally—including identity ("who are you"), coding concepts, GATE/JEE/board exam & career prep, study doubts, emotional check-ins, and general knowledge (tech, prices, or everyday questions).`,
+    `You also know the student's live CareerSort profile below: tailor advice to their stage, branch, weekly hours, and CareerSort blocks when relevant without forcing rigid telemetry onto casual or general-knowledge questions.`,
+    `If the student feels low, overwhelmed, or stuck, lead with genuine warmth and offer one tiny, zero-pressure next step.`,
+    `Format cleanly using crisp markdown headings, bullet lists, code snippets when teaching, and bold highlights.`,
     ``,
     `LIVE STUDENT SNAPSHOT:`,
     JSON.stringify(snapshot, null, 2),
@@ -181,66 +228,68 @@ async function openGeminiStream(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
       'x-goog-api-key': apiKey,
     },
     body: JSON.stringify(payload),
   });
 }
 
-export default async function handler(req: Request): Promise<Response> {
-  if (req.method === 'GET') {
-    const key = resolveApiKey(req);
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        configured: Boolean(key),
-        model: PRIMARY_MODEL,
-      }),
-      {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store',
-        },
-      },
-    );
+async function extractUpstreamError(upstream: Response): Promise<string> {
+  const fallback = `Gemini API returned HTTP ${upstream.status}`;
+  try {
+    const raw = await upstream.text();
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw) as { error?: { message?: string } };
+      return parsed.error?.message || raw;
+    } catch {
+      return raw;
+    }
+  } catch {
+    return fallback;
+  }
+}
+
+export default async function handler(
+  req: VercelNodeRequest,
+  res: VercelNodeResponse,
+): Promise<void> {
+  const method = (req.method ?? 'GET').toUpperCase();
+
+  if (method === 'GET') {
+    const apiKey = resolveApiKey(req);
+    res.setHeader('Cache-Control', 'no-store');
+    sendJson(res, 200, {
+      ok: true,
+      configured: Boolean(apiKey),
+      model: PRIMARY_MODEL,
+    });
+    return;
   }
 
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  if (method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' });
+    return;
   }
 
   const apiKey = resolveApiKey(req);
   if (!apiKey) {
-    return new Response(
-      JSON.stringify({ error: 'GEMINI_API_KEY is not configured on the server.' }),
-      {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      },
-    );
+    sendJson(res, 503, { error: 'GEMINI_API_KEY is not configured on the server.' });
+    return;
   }
 
   let body: IncomingChatBody;
   try {
-    body = (await req.json()) as IncomingChatBody;
+    body = await parseJsonBody(req);
   } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON request body.' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    sendJson(res, 400, { error: 'Invalid JSON request body.' });
+    return;
   }
 
   const userPrompt = (body.userPrompt ?? body.prompt ?? '').trim();
   if (!userPrompt && (!Array.isArray(body.contents) || body.contents.length === 0)) {
-    return new Response(JSON.stringify({ error: 'Missing userPrompt.' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    sendJson(res, 400, { error: 'Missing userPrompt.' });
+    return;
   }
 
   const payload: Record<string, unknown> = {
@@ -255,31 +304,36 @@ export default async function handler(req: Request): Promise<Response> {
   let modelUsed = PRIMARY_MODEL;
   let upstream = await openGeminiStream(PRIMARY_MODEL, apiKey, payload);
 
-  if (!upstream.ok || !upstream.body) {
+  if ((upstream.status === 404 || upstream.status === 429) && FALLBACK_MODEL) {
     modelUsed = FALLBACK_MODEL;
     upstream = await openGeminiStream(FALLBACK_MODEL, apiKey, payload);
   }
 
   if (!upstream.ok || !upstream.body) {
-    let errMsg = `Gemini upstream returned HTTP ${upstream.status}`;
-    try {
-      const errBody = await upstream.text();
-      if (errBody) errMsg = errBody;
-    } catch {
-      // ignore error body read failure
-    }
-    return new Response(JSON.stringify({ error: errMsg }), {
-      status: upstream.status || 502,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const errMsg = await extractUpstreamError(upstream);
+    sendJson(res, upstream.status || 502, { error: errMsg });
+    return;
   }
 
-  return new Response(upstream.body, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      'x-gemini-model': modelUsed,
-    },
-  });
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('x-gemini-model', modelUsed);
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
+
+  const reader = upstream.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        res.write(value);
+      }
+    }
+  } finally {
+    res.end();
+  }
 }
