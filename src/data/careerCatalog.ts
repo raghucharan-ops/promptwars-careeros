@@ -23,6 +23,69 @@ export const FIRST_YEAR_CSE_PRESET: StudentProfile = {
   goalNote: 'Want to avoid random tutorial hopping and ship 2 real projects before 2nd year internships.',
 };
 
+/** Identifier for the one-click judge/student demo presets. */
+export type InstantDemoPresetId = 'class10' | 'inter-mpc' | 'btech-ai';
+
+/** Definition of a one-click judge/student demo profile preset. */
+export interface InstantDemoPreset {
+  id: InstantDemoPresetId;
+  label: string;
+  badge: string;
+  profile: StudentProfile;
+}
+
+/** Three realistic instant demo presets across Class 10, Inter MPC, and B.Tech 1st Year. */
+export const INSTANT_DEMO_PRESETS: InstantDemoPreset[] = [
+  {
+    id: 'class10',
+    label: 'Class 10 Student (Exploring Streams)',
+    badge: 'Class 10',
+    profile: {
+      name: 'Rohan Verma',
+      stage: 'Class 10 (Stream & Career Discovery)',
+      branch: 'General / Foundation (Math, Science, Computers, Social)',
+      interests: ['Coding & Building Apps', 'Math & Logic Puzzles', 'Electronics & Robotics'],
+      strengths: ['Logical Problem Solving', 'Curious Tinkerer', 'Consistent Execution'],
+      currentSkills: ['Algebra & Geometry', 'Python / Coding Basics', 'HTML & CSS'],
+      weeklyHours: 8,
+      riskPreference: 'Steady & Foundational',
+      goalNote: 'Compare MPC + CS vs Applied Electronics before choosing Class 11 stream.',
+    },
+  },
+  {
+    id: 'inter-mpc',
+    label: 'Inter MPC (Engineering & Tech)',
+    badge: 'Inter MPC',
+    profile: {
+      name: 'Ananya Reddy',
+      stage: 'Class 11–12 / Intermediate (MPC / BiPC / MEC)',
+      branch: 'MPC (Math, Physics, Chemistry)',
+      interests: ['Software & AI Apps', 'Core Engineering & Robotics', 'Math & Data Science'],
+      strengths: ['Math & Statistics', 'Fast Self-Learner', 'Logical Problem Solving'],
+      currentSkills: ['Calculus & Coordinate Geometry', 'Python Intro', 'Problem Solving'],
+      weeklyHours: 10,
+      riskPreference: 'Balanced Growth',
+      goalNote: 'Prepare for engineering entrance exams while building real coding & tech proof.',
+    },
+  },
+  {
+    id: 'btech-ai',
+    label: 'B.Tech 1st Year (AI & Software Sprint)',
+    badge: 'B.Tech 1st Yr',
+    profile: {
+      name: 'Aarav Sharma',
+      stage: 'B.Tech 1st Year',
+      branch: 'Computer Science & Engineering (CSE / AI & DS)',
+      interests: ['AI / LLMs', 'Web Apps & Product UI', 'Developer Tools'],
+      strengths: ['Fast Self-Learner', 'Logical Problem Solving', 'Curious Tinkerer'],
+      currentSkills: ['Python Intro', 'HTML & CSS', 'Git Basics', 'C / C++ Basics'],
+      weeklyHours: 12,
+      riskPreference: 'Fast-Track & High-Risk',
+      goalNote: 'Ship 2 practical AI & software projects before 2nd-year hackathons and internships.',
+    },
+  },
+];
+
 /** Clean zero-progress default student profile used on fresh load or reset. */
 export const INITIAL_BLANK_PROFILE: StudentProfile = {
   name: 'New Student',

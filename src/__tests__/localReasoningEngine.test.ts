@@ -3,9 +3,11 @@ import { getSubjectsForStageAndBranch } from '../data/academicCatalog';
 import {
   FIRST_YEAR_CSE_PRESET,
   INITIAL_BLANK_PROFILE,
+  INSTANT_DEMO_PRESETS,
 } from '../data/careerCatalog';
 import {
   buildAgentSuggestedActions,
+  buildPathComparisonDetails,
   computeReadiness,
   detectAgentIntent,
   detectProactiveAlerts,
@@ -230,6 +232,27 @@ describe('localReasoningEngine', () => {
       false,
     );
     expect(unlockedActions.some((a) => a.kind === 'lock-path')).toBe(true);
+  });
+
+  it('builds structured side-by-side comparison details for instant demo presets', () => {
+    expect(INSTANT_DEMO_PRESETS).toHaveLength(3);
+
+    for (const preset of INSTANT_DEMO_PRESETS) {
+      const paths = generateLocalCareerPaths(preset.profile);
+      expect(paths.length).toBeGreaterThanOrEqual(2);
+
+      const left = buildPathComparisonDetails(paths[0], preset.profile);
+      const right = buildPathComparisonDetails(paths[1], preset.profile);
+
+      expect(left.entranceExams.length).toBeGreaterThan(5);
+      expect(left.effortDifficulty).toContain(`${preset.profile.weeklyHours}h/wk`);
+      expect(left.coreSkillsNeeded.length).toBeGreaterThanOrEqual(3);
+      expect(left.careerOutcomes.length).toBeGreaterThan(10);
+      expect(left.firstStepActions.length).toBe(2);
+
+      expect(right.entranceExams.length).toBeGreaterThan(5);
+      expect(right.firstStepActions.length).toBe(2);
+    }
   });
 });
 

@@ -230,6 +230,83 @@ export function generateLocalCareerPaths(profile: StudentProfile): CareerPathOpt
   });
 }
 
+/** Structured side-by-side comparison dimensions for a recommended path. */
+export interface PathComparisonDetails {
+  entranceExams: string;
+  effortDifficulty: string;
+  coreSkillsNeeded: string[];
+  careerOutcomes: string;
+  firstStepActions: string[];
+}
+
+/**
+ * Derives entrance exams, effort/difficulty, core skills, career outcomes,
+ * and immediate first-step actions for side-by-side path comparison.
+ */
+export function buildPathComparisonDetails(
+  path: CareerPathOption,
+  profile: StudentProfile,
+): PathComparisonDetails {
+  const pid = path.id.toLowerCase();
+  const branchLow = profile.branch.toLowerCase();
+  const totalSprintHours = path.checklist.reduce((sum, item) => sum + item.estimatedHours, 0);
+  const approxWeeks = Math.max(4, Math.ceil(totalSprintHours / Math.max(4, profile.weeklyHours)));
+
+  let entranceExams = 'Proof-of-Work Portfolio + Technical Interviews';
+  if (profile.stage === 'Class 10 (Stream & Career Discovery)') {
+    if (pid.includes('biotech') || pid.includes('med')) {
+      entranceExams = 'Class 10 Boards → BiPC → NEET-UG / IISER IAT / CUET';
+    } else if (pid.includes('fintech') || pid.includes('commerce')) {
+      entranceExams = 'Class 10 Boards → MEC/Commerce → IPMAT / CUET / CA Foundation';
+    } else {
+      entranceExams = 'Class 10 Boards → MPC → JEE Main / BITSAT / State EAPCET + Olympiads';
+    }
+  } else if (profile.stage === 'Class 11–12 / Intermediate (MPC / BiPC / MEC)') {
+    if (branchLow.includes('bipc')) {
+      entranceExams = 'Board Exams + NEET-UG / IISER Aptitude Test / CUET Biotech';
+    } else if (branchLow.includes('mec') || branchLow.includes('commerce')) {
+      entranceExams = 'Board Exams + CUET / IPMAT / NMIMS NPAT / FinTech Case Tracks';
+    } else {
+      entranceExams = 'JEE Main / JEE Advanced / BITSAT / State Engineering CET (EAPCET)';
+    }
+  } else if (pid.startsWith('ece-') || pid.startsWith('eee-')) {
+    entranceExams = 'Core Campus Placements / GATE (ECE or EE) / Hardware Internship Assessments';
+  } else if (pid.startsWith('me-') || pid.startsWith('ce-')) {
+    entranceExams = 'Core Engineering Placements / GATE (ME or CE) / CAD Design Challenges';
+  } else {
+    entranceExams = 'Proof-of-Work GitHub Portfolio + DSA & Practical System Interviews (GATE CS optional)';
+  }
+
+  const paceLabel =
+    totalSprintHours >= 24 || path.checklist.length >= 6
+      ? 'High Rigor'
+      : totalSprintHours >= 16
+        ? 'Moderate-High'
+        : 'Steady Beginner-Friendly';
+  const effortDifficulty = `${paceLabel} • ~${totalSprintHours}h core sprint (${approxWeeks} wks at ${profile.weeklyHours}h/wk)`;
+
+  const careerOutcomes = `${path.tagline} Builds toward ${
+    path.miniProjects[0]?.title ?? 'verified portfolio proof'
+  } and entry-level roles/internships in ${path.title.replace(' Explorer', '')}.`;
+
+  const firstStepActions = [
+    path.checklist[0]
+      ? `${path.checklist[0].title} (${path.checklist[0].estimatedHours}h)`
+      : `Review Phase 1: ${path.roadmapPhases[0]?.title ?? 'Core Foundations'}`,
+    path.miniProjects[0]
+      ? `Start Mini-Project #1: ${path.miniProjects[0].title}`
+      : `Verify 1 core skill test in Sprint Studio`,
+  ];
+
+  return {
+    entranceExams,
+    effortDifficulty,
+    coreSkillsNeeded: path.requiredSkills,
+    careerOutcomes,
+    firstStepActions,
+  };
+}
+
 /**
  * Computes the student's weighted Career Readiness score (0–100%) across skills,
  * verified tests, sprint tasks, roadmap deliverables, and shipped projects.

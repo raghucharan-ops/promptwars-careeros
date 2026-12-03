@@ -28,7 +28,7 @@ export const SubViewNavBar: React.FC<SubViewNavBarProps> = ({
   const prevLabel = VIEW_LABELS[previousView] ?? 'Dashboard';
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/65 px-4 py-2.5 backdrop-blur-md">
+    <div className="no-print print:hidden flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/65 px-4 py-2.5 backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"

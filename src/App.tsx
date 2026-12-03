@@ -31,6 +31,8 @@ import {
 import {
   FIRST_YEAR_CSE_PRESET,
   INITIAL_BLANK_PROFILE,
+  INSTANT_DEMO_PRESETS,
+  InstantDemoPresetId,
 } from './data/careerCatalog';
 import { getResourcesForSkillTag, getSkillTestsForPath } from './data/skillTestsCatalog';
 import {
@@ -39,6 +41,7 @@ import {
   getSavedGeminiKey,
   saveGeminiKey,
 } from './engine/geminiService';
+import { downloadPaperRoadmapPdf } from './engine/paperRoadmapPdf';
 import {
   buildAgentSuggestedActions,
   computeReadiness,
@@ -139,7 +142,18 @@ function createInitialState(
 }
 
 function createDemoState(initialView: ActiveView = 'dashboard'): CareerOSState {
-  const paths = generateLocalCareerPaths(FIRST_YEAR_CSE_PRESET);
+  return createInstantDemoState('btech-ai', initialView, FIRST_YEAR_CSE_PRESET);
+}
+
+function createInstantDemoState(
+  presetId: InstantDemoPresetId,
+  initialView: ActiveView = 'dashboard',
+  profileOverride?: StudentProfile,
+): CareerOSState {
+  const preset =
+    INSTANT_DEMO_PRESETS.find((p) => p.id === presetId) ?? INSTANT_DEMO_PRESETS[2];
+  const presetProfile = profileOverride ?? preset.profile;
+  const paths = generateLocalCareerPaths(presetProfile);
   const topPath = paths[0] ?? null;
   const lockedPathId = topPath ? topPath.id : null;
   const completedChecklistIds = topPath
@@ -166,7 +180,7 @@ function createDemoState(initialView: ActiveView = 'dashboard'): CareerOSState {
     : [];
 
   return {
-    profile: FIRST_YEAR_CSE_PRESET,
+    profile: presetProfile,
     paths,
     lockedPathId,
     completedChecklistIds,
@@ -174,7 +188,7 @@ function createDemoState(initialView: ActiveView = 'dashboard'): CareerOSState {
     shippedProjectIds: [],
     completedProjectSteps,
     verifiedSkillTests,
-    agentMessages: [buildWelcomeMessage(FIRST_YEAR_CSE_PRESET, topPath?.title ?? null, topPath)],
+    agentMessages: [buildWelcomeMessage(presetProfile, topPath?.title ?? null, topPath)],
     activeView: initialView,
     viewHistory: initialView === 'dashboard' ? [] : ['dashboard'],
     lastUpdated: new Date().toISOString(),
@@ -435,6 +449,39 @@ export const App: React.FC = () => {
     showToast('Loaded 1st-Year CSE Demo Student with sample progress!');
     if (geminiKey.trim()) {
       void runGeminiPathEnrichment(geminiKey, nextState.profile, nextState.paths);
+    }
+  };
+
+  const handleApplyInstantPreset = (presetId: InstantDemoPresetId) => {
+    const presetMeta =
+      INSTANT_DEMO_PRESETS.find((p) => p.id === presetId) ?? INSTANT_DEMO_PRESETS[2];
+    const nextState = createInstantDemoState(presetId, state.activeView);
+    setState((prev) => ({
+      ...nextState,
+      viewHistory: prev.viewHistory,
+    }));
+    showToast(`Loaded ${presetMeta.label} preset with live paths & sprint plan!`);
+    if (geminiKey.trim()) {
+      void runGeminiPathEnrichment(geminiKey, nextState.profile, nextState.paths);
+    }
+  };
+
+  const handleDownloadPaperPdf = async () => {
+    const targetPath = lockedPath ?? state.paths[0];
+    if (!targetPath) return;
+    try {
+      const filename = await downloadPaperRoadmapPdf({
+        profile: state.profile,
+        activePath: targetPath,
+        candidatePaths: state.paths,
+        readinessTotal: readiness.total,
+        completedChecklistIds: state.completedChecklistIds,
+        completedDeliverableKeys: state.completedDeliverableKeys,
+        shippedProjectIds: state.shippedProjectIds,
+      });
+      showToast(`Downloaded offline paper roadmap: ${filename}`);
+    } catch {
+      showToast('Could not generate PDF in this browser context.');
     }
   };
 
@@ -758,8 +805,12 @@ export const App: React.FC = () => {
 
   return (
     <div className={`relative min-h-screen text-slate-50 transition-colors duration-300 ${sectionBgClass}`}>
-      {state.activeView === 'dashboard' && <LiveParticleWallpaper />}
-      <div className="pointer-events-none fixed inset-0 z-0 obsidian-grid-bg" aria-hidden="true" />
+      {state.activeView === 'dashboard' && (
+        <div className="no-print print:hidden">
+          <LiveParticleWallpaper />
+        </div>
+      )}
+      <div className="no-print print:hidden pointer-events-none fixed inset-0 z-0 obsidian-grid-bg" aria-hidden="true" />
 
       <div className="relative z-10">
         <TopBar
@@ -776,7 +827,7 @@ export const App: React.FC = () => {
         />
 
         {toastMessage && (
-          <div className="fixed bottom-5 left-5 z-40 rounded-xl border border-emerald-400/40 bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-[0_8px_32px_rgba(2,6,23,0.75)] backdrop-blur-xl">
+          <div className="no-print print:hidden fixed bottom-5 left-5 z-40 rounded-xl border border-emerald-400/40 bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-[0_8px_32px_rgba(2,6,23,0.75)] backdrop-blur-xl">
             {toastMessage}
           </div>
         )}
@@ -800,6 +851,7 @@ export const App: React.FC = () => {
                 navigateTo(v);
               }}
               onOpenSkillTests={openSkillTests}
+              onApplyInstantPreset={handleApplyInstantPreset}
             />
           )}
 
@@ -816,11 +868,14 @@ export const App: React.FC = () => {
                   profile={state.profile}
                   paths={state.paths}
                   lockedPathId={state.lockedPathId}
+                  readinessTotal={readiness.total}
                   completedDeliverableKeys={state.completedDeliverableKeys}
                   hasGeminiKey={Boolean(geminiKey.trim())}
                   isEnriching={isEnriching}
                   geminiError={geminiError}
                   onUpdateProfile={handleUpdateProfile}
+                  onApplyInstantPreset={handleApplyInstantPreset}
+                  onDownloadPaperPdf={handleDownloadPaperPdf}
                   onOpenFullProfileModal={() => setIsProfileModalOpen(true)}
                   onOpenInterestQuiz={() => setIsQuizModalOpen(true)}
                   onLockPath={handleLockPath}

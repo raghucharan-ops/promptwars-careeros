@@ -12,6 +12,7 @@ import {
   Radar,
   Sparkles,
 } from 'lucide-react';
+import { InstantDemoPresetId } from '../data/careerCatalog';
 import {
   ActiveView,
   CareerPathOption,
@@ -19,6 +20,7 @@ import {
   ReadinessBreakdown,
   StudentProfile,
 } from '../types/careeros';
+import { InstantDemoBar } from './InstantDemoBar';
 
 interface DashboardViewProps {
   profile: StudentProfile;
@@ -34,6 +36,7 @@ interface DashboardViewProps {
   hasGeminiKey: boolean;
   onNavigate: (view: ActiveView) => void;
   onOpenSkillTests: () => void;
+  onApplyInstantPreset: (presetId: InstantDemoPresetId) => void;
 }
 
 type ModuleAccent = 'blue' | 'emerald' | 'violet' | 'amber';
@@ -104,6 +107,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   hasGeminiKey,
   onNavigate,
   onOpenSkillTests,
+  onApplyInstantPreset,
 }) => {
   const isWarning = topAlert?.severity === 'warning';
 
@@ -169,6 +173,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <InstantDemoBar
+        currentProfile={profile}
+        onSelectPreset={onApplyInstantPreset}
+      />
+
       {/* Live Telemetry Command Hero */}
       <section className="rounded-2xl border border-sky-400/25 bg-slate-900/70 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-md">
         <div className="grid gap-6 lg:grid-cols-12 lg:items-center">

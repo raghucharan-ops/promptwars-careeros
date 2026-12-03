@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   Circle,
+  Columns2,
   Compass,
+  FileDown,
   Lock,
+  Printer,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -18,6 +21,7 @@ import {
   STAGE_OPTIONS,
 } from '../data/academicCatalog';
 import {
+  InstantDemoPresetId,
   RISK_OPTIONS,
   SUGGESTED_STRENGTHS,
 } from '../data/careerCatalog';
@@ -28,17 +32,22 @@ import {
   StudentProfile,
   StudentStage,
 } from '../types/careeros';
+import { InstantDemoBar } from './InstantDemoBar';
+import { PathComparisonCard } from './PathComparisonCard';
 import { SubViewNavBar } from './SubViewNavBar';
 
 interface ClarityRoadmapViewProps {
   profile: StudentProfile;
   paths: CareerPathOption[];
   lockedPathId: string | null;
+  readinessTotal: number;
   completedDeliverableKeys: string[];
   hasGeminiKey: boolean;
   isEnriching: boolean;
   geminiError: string | null;
   onUpdateProfile: (updated: StudentProfile) => void;
+  onApplyInstantPreset: (presetId: InstantDemoPresetId) => void;
+  onDownloadPaperPdf: () => Promise<void> | void;
   onOpenFullProfileModal: () => void;
   onOpenInterestQuiz: () => void;
   onLockPath: (pathId: string) => void;
@@ -55,11 +64,14 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
   profile,
   paths,
   lockedPathId,
+  readinessTotal,
   completedDeliverableKeys,
   hasGeminiKey,
   isEnriching,
   geminiError,
   onUpdateProfile,
+  onApplyInstantPreset,
+  onDownloadPaperPdf,
   onOpenFullProfileModal,
   onOpenInterestQuiz,
   onLockPath,
@@ -72,8 +84,47 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
   onBackToDashboard,
 }) => {
   const lockedPath = paths.find((p) => p.id === lockedPathId) ?? null;
+  const activePrintPath = lockedPath ?? paths[0] ?? null;
   const branchOptions = getBranchOptionsForStage(profile.stage);
   const dynamicInterests = getInterestsForStageAndBranch(profile.stage, profile.branch);
+  const [compareIds, setCompareIds] = useState<[string, string]>(() => [
+    paths[0]?.id ?? '',
+    paths[1]?.id ?? paths[0]?.id ?? '',
+  ]);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  useEffect(() => {
+    const validIds = new Set(paths.map((p) => p.id));
+    if (
+      paths.length >= 2 &&
+      (!validIds.has(compareIds[0]) ||
+        !validIds.has(compareIds[1]) ||
+        compareIds[0] === compareIds[1])
+    ) {
+      setCompareIds([paths[0].id, paths[1].id]);
+    }
+  }, [paths, compareIds]);
+
+  const toggleCompareSelection = (pathId: string) => {
+    if (compareIds[0] === pathId || compareIds[1] === pathId) return;
+    setCompareIds([compareIds[1] || paths[0]?.id || pathId, pathId]);
+  };
+
+  const handlePrintActionPlan = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
+
+  const handlePaperPdfClick = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await onDownloadPaperPdf();
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const handleStageChange = (nextStage: StudentStage) => {
     const allowedBranches = getBranchOptionsForStage(nextStage);
@@ -93,15 +144,21 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <SubViewNavBar
-        previousView={previousView}
-        badgeLabel="Clarity & Roadmap • Sapphire"
-        badgeClassName="border-sky-400/35 bg-sky-500/15 text-sky-200"
-        onGoBack={onGoBack}
-        onGoDashboard={onBackToDashboard}
-      />
+      <div className="no-print print:hidden space-y-6">
+        <SubViewNavBar
+          previousView={previousView}
+          badgeLabel="Clarity & Roadmap • Sapphire"
+          badgeClassName="border-sky-400/35 bg-sky-500/15 text-sky-200"
+          onGoBack={onGoBack}
+          onGoDashboard={onBackToDashboard}
+        />
 
-      {/* 1. Quick Diagnostic Intake */}
+        <InstantDemoBar
+          currentProfile={profile}
+          onSelectPreset={onApplyInstantPreset}
+        />
+
+        {/* 1. Quick Diagnostic Intake */}
       <section className="rounded-2xl border border-sky-400/30 border-t-2 border-t-blue-500 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-sky-400/20 pb-4">
           <div>
@@ -297,16 +354,35 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
               Compare how well each path fits you, read the reality check, and lock one path to get started.
             </p>
           </div>
-          {lockedPath && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onUnlockPath}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/75 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/40 cursor-pointer"
+              disabled={isExportingPdf}
+              onClick={() => void handlePaperPdfClick()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:border-emerald-400/70 hover:bg-emerald-500/25 disabled:opacity-60 cursor-pointer"
             >
-              <Unlock className="h-3.5 w-3.5" />
-              Unlock & Re-compare
+              <FileDown className="h-3.5 w-3.5" />
+              {isExportingPdf ? 'Generating PDF...' : 'Download Paper Roadmap (PDF)'}
             </button>
-          )}
+            <button
+              type="button"
+              onClick={handlePrintActionPlan}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/60 hover:bg-slate-800 cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Save Action Plan (PDF)
+            </button>
+            {lockedPath && (
+              <button
+                type="button"
+                onClick={onUnlockPath}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/75 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/40 cursor-pointer"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                Unlock &amp; Re-compare
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
@@ -328,6 +404,18 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
                       #{idx + 1} Match
                     </span>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleCompareSelection(path.id)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                          compareIds.includes(path.id)
+                            ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
+                            : 'border-sky-400/20 bg-slate-950/70 text-slate-400 hover:border-cyan-400/40 hover:text-cyan-200'
+                        }`}
+                      >
+                        <Columns2 className="h-2.5 w-2.5" />
+                        {compareIds.includes(path.id) ? 'Comparing' : 'Compare'}
+                      </button>
                       {path.source === 'gemini' && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
                           <Sparkles className="h-3 w-3" /> Gemini 2.5
@@ -427,6 +515,16 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
         </div>
       </section>
 
+      {/* Side-by-Side Path Comparison Matrix */}
+      <PathComparisonCard
+        paths={paths}
+        profile={profile}
+        selectedIds={compareIds}
+        lockedPathId={lockedPathId}
+        onChangePair={setCompareIds}
+        onLockPath={onLockPath}
+      />
+
       {/* 3. 4-Step Milestone Roadmap */}
       <section className="rounded-2xl border border-sky-400/20 bg-slate-900/75 p-6 shadow-[0_8px_32px_rgba(2,6,23,0.65)] backdrop-blur-xl">
         {lockedPath ? (
@@ -441,14 +539,33 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
                   Timed for {profile.weeklyHours} hrs/week. Check off each goal as you finish it.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('studio')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-blue-600/20 hover:from-blue-500 hover:to-sky-400 cursor-pointer"
-              >
-                Open Study Resources & Sprint
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isExportingPdf}
+                  onClick={() => void handlePaperPdfClick()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:border-emerald-400/70 hover:bg-emerald-500/25 disabled:opacity-60 cursor-pointer"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  {isExportingPdf ? 'Generating PDF...' : 'Download Offline Paper Sheet'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintActionPlan}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-slate-950/75 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-400/60 cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Roadmap PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('studio')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-blue-600/20 hover:from-blue-500 hover:to-sky-400 cursor-pointer"
+                >
+                  Open Study Resources &amp; Sprint
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
@@ -548,6 +665,91 @@ export const ClarityRoadmapView: React.FC<ClarityRoadmapViewProps> = ({
                 Lock Top Match: {paths[0].title}
               </button>
             )}
+          </div>
+        )}
+      </section>
+      </div>
+
+      {/* Crisp Single-Page Printable / PDF Action Plan */}
+      <section className="print-summary-sheet hidden print:block rounded-xl border border-slate-300 bg-white p-5 text-slate-900">
+        <div className="flex items-start justify-between border-b border-slate-300 pb-3">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">
+              CareerSort — Personalized 30-Day Career Action Plan
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-700">
+              Student: <strong>{profile.name}</strong> • {profile.stage} • {profile.branch} •{' '}
+              {profile.weeklyHours} hrs/week ({profile.riskPreference})
+            </p>
+          </div>
+          <div className="text-right">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Readiness Score
+            </div>
+            <div className="font-mono text-lg font-bold text-slate-900">{readinessTotal}%</div>
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Top Matched Career Paths
+          </h2>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {paths.map((p, idx) => (
+              <div key={p.id} className="rounded-lg border border-slate-300 p-2">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>
+                    #{idx + 1} {p.title}
+                  </span>
+                  <span>{p.fitScore}%</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-700">{p.tagline}</p>
+                <p className="mt-1 text-[10px] text-slate-600">
+                  <strong>Skills:</strong> {p.requiredSkills.slice(0, 4).join(', ')}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {activePrintPath && (
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-300 pt-3">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                30-Day Sprint Tasks — {activePrintPath.title}
+              </h2>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-slate-800">
+                {activePrintPath.checklist.slice(0, 5).map((item) => (
+                  <li key={item.id}>
+                    <strong>{item.weekLabel}:</strong> {item.title} ({item.skillTag},{' '}
+                    {item.estimatedHours}h)
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                4-Step Milestones &amp; Proof Project #1
+              </h2>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-slate-800">
+                {activePrintPath.roadmapPhases.map((phase) => (
+                  <li key={phase.phaseNumber}>
+                    <strong>
+                      Phase {phase.phaseNumber} ({phase.durationLabel}):
+                    </strong>{' '}
+                    {phase.title}
+                  </li>
+                ))}
+              </ul>
+              {activePrintPath.miniProjects[0] && (
+                <div className="mt-2 rounded border border-slate-300 p-2 text-[11px]">
+                  <strong>First Proof Project:</strong> {activePrintPath.miniProjects[0].title} (
+                  {activePrintPath.miniProjects[0].estimatedHours}h) —{' '}
+                  {activePrintPath.miniProjects[0].buildSteps[0]}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </section>

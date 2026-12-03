@@ -37,7 +37,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const isDashboard = activeView === 'dashboard';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-sky-400/20 bg-[#050814]/85 backdrop-blur-xl">
+    <header className="no-print print:hidden sticky top-0 z-30 border-b border-sky-400/20 bg-[#050814]/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         {/* Left: CareerSort Logo + Dashboard Button + Compact Student Telemetry */}
         <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">

@@ -22,7 +22,7 @@ export const PersistentCoPilotBar: React.FC<PersistentCoPilotBarProps> = ({
   const isWarning = topAlert.severity === 'warning';
 
   return (
-    <div className="fixed right-5 bottom-5 z-40 max-w-sm">
+    <div className="no-print print:hidden fixed right-5 bottom-5 z-40 max-w-sm">
       {expanded ? (
         <div className="rounded-2xl border border-sky-400/25 border-t-4 border-t-amber-500 bg-slate-900/90 p-4 shadow-[0_8px_32px_rgba(2,6,23,0.75)] backdrop-blur-xl">
           <div className="flex items-start justify-between gap-2">

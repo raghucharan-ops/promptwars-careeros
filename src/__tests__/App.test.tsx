@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import * as paperRoadmapPdfModule from '../engine/paperRoadmapPdf';
 
 function clickDashboardModule(title: string) {
   const heading = screen.getByRole('heading', { name: title });
@@ -21,17 +22,66 @@ describe('CareerSort App integration smoke tests', () => {
     expect(screen.getAllByText('AI Career Sorting & Proof-of-Work System').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('0% Ready')).toBeInTheDocument();
     expect(screen.getByText('Choose Your Career Direction')).toBeInTheDocument();
+    expect(screen.getByText('Try Instant Demo Profile')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Try 1st-Year CSE Demo Student/i })).toBeInTheDocument();
   });
 
-  it('switches to the 1st-Year CSE demo student preset cleanly', () => {
+  it('switches across all 3 1-click instant demo presets with live matches and readiness', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Try 1st-Year CSE Demo Student/i }));
-
-    expect(screen.getByRole('heading', { name: 'Full-Stack Product Engineer' })).toBeInTheDocument();
-    expect(screen.getByText(/Loaded 1st-Year CSE Demo Student/i)).toBeInTheDocument();
+    // 1. Class 10 Student preset
+    fireEvent.click(screen.getByRole('button', { name: /Class 10 Student \(Exploring Streams\)/i }));
+    expect(screen.getByText(/Rohan Verma/i)).toBeInTheDocument();
     expect(screen.queryByText('0% Ready')).not.toBeInTheDocument();
+
+    // 2. Inter MPC preset
+    fireEvent.click(screen.getByRole('button', { name: /Inter MPC \(Engineering & Tech\)/i }));
+    expect(screen.getByText(/Ananya Reddy/i)).toBeInTheDocument();
+
+    // 3. B.Tech 1st Year AI & Software Sprint preset
+    fireEvent.click(screen.getByRole('button', { name: /B\.Tech 1st Year \(AI & Software Sprint\)/i }));
+    expect(screen.getByText(/Aarav Sharma/i)).toBeInTheDocument();
+  });
+
+  it('renders Side-by-Side Compare 2 Paths matrix and triggers Save Action Plan PDF print', async () => {
+    const printSpy = vi.fn();
+    Object.defineProperty(window, 'print', {
+      value: printSpy,
+      writable: true,
+    });
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Inter MPC \(Engineering & Tech\)/i }));
+    clickDashboardModule('Clarity & Roadmap');
+
+    expect(await screen.findByText(/Compare 2 Paths Side-by-Side/i)).toBeInTheDocument();
+    expect(screen.getByText('Entrance Exams')).toBeInTheDocument();
+    expect(screen.getByText('Effort / Difficulty')).toBeInTheDocument();
+    expect(screen.getByText('Core Skills Needed')).toBeInTheDocument();
+    expect(screen.getByText('Career Outcomes')).toBeInTheDocument();
+    expect(screen.getByText('First-Step Actions')).toBeInTheDocument();
+
+    // Switch Path B comparison dropdown and verify header updates cleanly
+    const pathBSelect = screen.getByLabelText('Compare Path B') as HTMLSelectElement;
+    const options = Array.from(pathBSelect.options);
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    const thirdOption = options[2] ?? options[1];
+    fireEvent.change(pathBSelect, { target: { value: thirdOption.value } });
+    expect(pathBSelect.value).toBe(thirdOption.value);
+
+    // Click Save Action Plan (PDF)
+    fireEvent.click(screen.getByRole('button', { name: /Save Action Plan \(PDF\)/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+
+    // Click Download Paper Roadmap (PDF) backed by jsPDF
+    const downloadSpy = vi
+      .spyOn(paperRoadmapPdfModule, 'downloadPaperRoadmapPdf')
+      .mockResolvedValue('CareerSort-Paper-Roadmap-ananya-reddy.pdf');
+    fireEvent.click(screen.getByRole('button', { name: /Download Paper Roadmap \(PDF\)/i }));
+    expect(await screen.findByText(/Downloaded offline paper roadmap:/i)).toBeInTheDocument();
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+    downloadSpy.mockRestore();
   });
 
   it('navigates across Clarity & Roadmap, Sprint & Proof Studio, Opportunity Radar, and AI Career Agent without runtime errors', async () => {
@@ -71,6 +121,6 @@ describe('CareerSort App integration smoke tests', () => {
 
     // Trigger Weekly Action Plan quick action inside AI Career Agent
     fireEvent.click(screen.getByRole('button', { name: /Weekly Action Plan/i }));
-    expect(await screen.findByText(/10-Hour Weekly Action Plan/i)).toBeInTheDocument();
+    expect(await screen.findByText(/12-Hour Weekly Action Plan|10-Hour Weekly Action Plan/i)).toBeInTheDocument();
   });
 });
